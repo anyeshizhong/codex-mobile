@@ -1,0 +1,41 @@
+package local.suixing.codex;
+
+import java.io.*;
+import java.nio.file.*;
+
+public class ProjectCheckSmoke {
+    static void rejects(File root,String name)throws Exception{
+        try{ProjectCheck.digest(root,name);throw new AssertionError("accepted invalid file");}
+        catch(IOException expected){}
+    }
+    public static void main(String[] args)throws Exception{
+        ReplyText reply=new ReplyText("## 结果\n- **正常**\n`abc`\n```python\n# **示例**\n```");
+        if(!reply.text.toString().equals("结果\n• 正常\nabc\n# **示例**")||reply.ranges.size()!=4)
+            throw new AssertionError("chat formatting");
+        if(!new ReplyText("**未完成").text.toString().equals("**未完成"))throw new AssertionError("incomplete stream");
+        File root=Files.createTempDirectory("suixing-test").toFile();
+        File file=new File(root,"示例.bin");
+        try{
+            for(String path:new String[]{"/sdcard/CodexWork/示例.bin","/storage/emulated/0/CodexWork/示例.bin",file.getAbsolutePath().replace(File.separatorChar,'/')})
+                if(!Workspace.resolve(root,path).equals(file))throw new AssertionError("workspace mapping");
+            for(String bad:new String[]{"/sdcard/CodexWork2/x","/sdcard/CodexWork/../x","../x","/data/data/a","a//b"}){
+                try{Workspace.resolve(root,bad);throw new AssertionError(bad);}catch(IOException expected){}
+            }
+            Files.write(file.toPath(),new byte[]{97,98,99});
+            ProjectCheck r=ProjectCheck.digest(root,file.getName());
+            if(r.length!=3||!r.hex.equals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"))
+                throw new AssertionError("wrong digest or length");
+            for(String name:new String[]{"","../a","..\\a","a:b",".hidden","a\nb"," a","a\u202eb","/a"}){
+                if(ProjectCheck.validName(name))throw new AssertionError("name");
+                rejects(root,name);
+            }
+            rejects(root,"missing");
+            try(RandomAccessFile out=new RandomAccessFile(file,"rw")){out.setLength(ProjectCheck.LIMIT+1);}
+            rejects(root,file.getName());
+            System.out.println("Project checks: byte count, SHA-256, file boundaries and size cap OK");
+        }finally{
+            Files.deleteIfExists(file.toPath());
+            Files.delete(root.toPath());
+        }
+    }
+}

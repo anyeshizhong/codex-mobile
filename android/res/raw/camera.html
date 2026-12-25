@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>相机实验室</title>
+<style>
+*{box-sizing:border-box}body{background:#f3f6f5;color:#153b39;font:15px/1.55 sans-serif;margin:18px}
+h1{font-size:24px;margin:0 0 4px}small{color:#56726b}section{position:relative;background:#0d2527;border-radius:19px;overflow:hidden;margin:18px 0 12px}
+video{width:100%;height:42vh;display:block;object-fit:contain}
+#mark{color:#84e9c6;position:absolute;top:12px;left:14px;font-size:12px}
+#mark:before{content:"● ";color:#69d8b3}
+nav{display:flex;margin:12px 0}button{font-size:15px;border:none;padding:14px 8px;border-radius:14px;color:white;background:#006955;flex:1}
+button+button{margin-left:8px}button:disabled{opacity:.4}#stop{background:#d8eee5;color:#006955}
+#info{min-height:28px;margin:8px 0}p{color:#56726b;font-size:13px}
+</style>
+<h1>相机实验室</h1><small>在手机上预览画面，拍照后可继续提问。</small>
+<section><video playsinline muted autoplay></video><span id="mark">镜头已关闭</span></section>
+<div id="info">点「开启镜头」并确认授权</div>
+<nav><button id="start">开启镜头</button><button id="capture" disabled>拍照到草稿</button><button id="stop" disabled>停止</button></nav>
+<p>网页和相机通过本机回环地址通信。画面不会离开手机，只有你点发送后，草稿里的照片才会提交给 Codex。</p>
+<script>
+const el=id=>document.getElementById(id),v=document.querySelector('video');
+let stream=null;
+function stop(){
+ if(stream)stream.getTracks().forEach(t=>t.stop());
+ v.srcObject=null;stream=null;el('start').disabled=false;
+ el('capture').disabled=el('stop').disabled=true;
+ el('mark').textContent='镜头已关闭';el('info').textContent='可重新开启镜头';
+}
+el('stop').onclick=stop;
+el('start').onclick=async()=>{
+ el('start').disabled=true;
+ try{
+  stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280}},audio:false});
+  v.srcObject=stream;await v.play();el('mark').textContent='实时预览';
+  el('info').textContent=v.videoWidth+' × '+v.videoHeight+'  ·  本机画面';
+  el('capture').disabled=el('stop').disabled=false;
+ }catch(e){stop();el('info').textContent='未能打开镜头。请检查授权或更新 WebView，也可直接用聊天里的拍照。'}
+};
+el('capture').onclick=()=>{
+ const c=document.createElement('canvas'),s=Math.min(1,1280/Math.max(v.videoWidth,v.videoHeight));
+ c.width=v.videoWidth*s;c.height=v.videoHeight*s;c.getContext('2d').drawImage(v,0,0,c.width,c.height);
+ el('capture').disabled=true;
+ c.toBlob(async b=>{
+  try{
+   if(!b||b.size>1000000)throw Error();
+   const r=await fetch('shot',{method:'POST',headers:{'Content-Type':'image/jpeg'},body:b});
+   if(!r.ok)throw Error();
+   stop();
+  }catch(e){el('info').textContent='照片未保存，请重试';el('capture').disabled=false;}
+ },'image/jpeg',.79);
+};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
+window.addEventListener('pagehide',stop);
+</script></html>

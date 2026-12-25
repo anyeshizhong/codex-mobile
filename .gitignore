@@ -1,0 +1,13 @@
+out/
+Exchange/
+private/
+__pycache__/
+*.log
+*.tmp
+*.png
+*.xml.dump
+*.apk
+*.idsig
+*.p12
+*.pass
+*.pyc

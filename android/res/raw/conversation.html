@@ -1,0 +1,503 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; base-uri 'none'; form-action 'none'; frame-src 'none'">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:#f3f6f5;color:#152f31;font:16px/1.62 sans-serif;overflow-wrap:break-word;word-break:break-word}
+main{max-width:720px;margin:auto;padding:2px 0 10px}
+button,summary{font:600 13px/1.4 sans-serif;color:#006955;border:0;background:transparent;padding:9px 8px;cursor:pointer}
+button:active,summary:active{background:#c3eadc}
+button{border-radius:10px}
+.row{text-align:left;display:block;background:white;border-radius:16px;padding:14px 16px;width:100%;margin:0 0 9px;color:inherit}
+.head{display:flex;align-items:center;justify-content:space-between;color:#637776;font:12px/1.4 sans-serif}
+.tag{color:#09634f;font-size:12px;max-width:70%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-weight:600}
+.draft{color:#946211}.error{color:#a13d23}
+.title,.desc{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.title{font-size:17px;margin:6px 0 3px}
+.desc{font-size:14px;font-weight:400;color:#607574}
+article{margin:0 0 14px}
+article .head{padding-left:4px;min-height:32px}
+article.user .head{justify-content:flex-end;padding-right:5px}
+.bot,.user .bubble,.welcome{border-radius:16px;background:#fff;padding:12px 14px}
+.user .bubble{background:#d8f4e9;margin-left:auto;width:fit-content;max-width:91%;white-space:pre-wrap;border-top-right-radius:4px}
+.bot{border-top-left-radius:4px}
+p,h3,h4{margin:0 0 10px;white-space:pre-wrap}h3{font-size:19px}h4{font-size:17px}
+p:last-child,h3:last-child,h4:last-child{margin:0}
+code,pre{font:14px/1.55 monospace}code{background:#eaf2ef;padding:1px 3px;border-radius:4px}
+pre{white-space:pre;overflow:auto;margin:0;padding:12px 11px;color:#f1f9f5;background:#153235;border-radius:10px;max-height:320px}
+.block,details,.demo{margin:8px 0}
+.block .head{padding-left:8px}
+details{white-space:pre-wrap;font-size:14px;color:#49635f}
+.table{overflow:auto;margin:10px 0}table{border-collapse:collapse;font-size:14px;min-width:100%}
+th,td{padding:6px 9px;min-width:72px;text-align:left;border:1px solid #dbe6e3}th{background:#edf5f1}
+.photo{display:block;width:100%;height:180px;padding:0;background:#e3eeeb;margin-bottom:6px;overflow:hidden}
+.photo img{width:100%;height:100%;object-fit:contain;display:block}
+.empty{text-align:center;color:#617575;padding:24px 0}
+.more{display:block;margin:0 auto 10px}
+.welcome{text-align:center;margin:10px auto;background:linear-gradient(145deg,#e0f4eb,#fff);padding:26px 12px}
+.welcome h3{font-size:21px}.welcome p{font-size:14px;color:#5b716d}
+.demo{background:#eff6f3;border-radius:12px;overflow:hidden}
+.demo .head{padding:3px 6px 3px 12px}.demo .head>span{color:#28534c;font-weight:bold}
+.start{background:#006955;color:#fff;padding:10px 13px}.start:active{background:#014639}
+iframe{display:block;border:none;width:100%;height:332px;background:white}
+.demo.large{position:fixed;z-index:3;inset:0;top:0;left:0;right:0;bottom:0;margin:0;display:flex;flex-direction:column}
+.large iframe{flex:1;min-height:0}
+body.expanded{overflow:hidden}
+#latest{position:fixed;bottom:7px;right:6px;background:#114e45;color:white;padding:10px 13px;border-radius:20px}
+#live .checks{font-size:13px;color:#006955;margin:6px 0}
+[hidden]{display:none!important}
+
+.notice{padding:10px 14px;font-size:14px;background:#fff2dd;color:#75451d}
+#library{position:fixed;z-index:4;background:#f4f7f6;top:0;bottom:0;left:0;right:0;overflow:auto}
+.wrap{margin:auto;max-width:660px;padding:0 18px 24px}
+.handle{touch-action:none;position:relative;display:flex;align-items:center;justify-content:space-between;min-height:62px;padding:13px 0 0}
+.handle:before{content:'';position:absolute;top:8px;left:50%;width:34px;height:4px;margin-left:-17px;background:#bacdc7;border-radius:5px}
+.close{font:24px/24px sans-serif;min-width:44px;padding:10px 0;color:#1b4944}
+#library h2{margin:0;font-size:23px}
+.kicker{font-size:13px;color:#617575;font-weight:600;margin:18px 0 10px}
+#library .hero{background:linear-gradient(125deg,#0a473f,#146859);border-radius:19px;display:flex;align-items:center;justify-content:space-between;color:white;text-align:left;width:100%;padding:20px 18px}
+.hero b,.tile b,.saved b{font-size:17px;display:block}
+.hero small,.tile small,.saved small{display:block;font:13px/1.5 sans-serif;margin-top:5px;color:#617575}
+.hero small{color:#c5e9df}
+.orbit{height:68px;width:68px;border:1px solid #74bcaa;border-radius:50%;position:relative;flex-shrink:0}
+.orbit:before,.orbit:after{content:'';position:absolute;left:17px;top:17px;width:32px;height:32px;border:1px solid #74bcaa;border-radius:50%}
+.orbit:after{width:14px;height:14px;left:34px;top:18px;background:#ffdb8b;border:0}
+.tiles,.saved{display:flex;align-items:stretch;margin-top:10px}
+.tile,.saved{border-radius:15px;background:white}
+.tile{padding:16px 13px;flex:1;text-align:left;color:#193c39}
+.tile+.tile{margin-left:10px}
+.tile .icon{display:block;color:#007563;font:25px/1.3 sans-serif;margin-bottom:9px}
+.saved button:first-child{flex:1;color:#173632;text-align:left;padding:15px;min-width:0}
+.saved button:last-child{padding:14px;color:#677d78}
+#findApp{border:none;background:white;padding:12px;width:100%;border-radius:12px;font-size:15px;margin-bottom:2px}
+#savedList .appIcon{background:#e0f4eb;color:#09634f;border-radius:13px;min-width:43px;text-align:center;font:600 19px/43px sans-serif;margin-right:12px}
+#savedList .saved button:first-child{display:flex;align-items:center;padding:13px}
+.appInfo{min-width:0}
+.appInfo b,.appInfo small{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#savedList p{font-size:14px;line-height:1.8;color:#59746f;padding:16px;border:1px dashed #bdd3cb;border-radius:14px}
+.demo .head>span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;flex:1}
+.demo .head>div{flex-shrink:0}
+.demo.large,#meter{z-index:6;background:#fff;position:fixed;top:0;left:0;right:0;bottom:0;margin:0;border-radius:0}
+.demo.large .head,#meter .handle{padding:12px 10px 2px 16px;background:#f5f9f8}
+.demo.large .head>span{font-size:15px}
+.demo.large .zoom,.demo.large .start,.demo:not(.large) .close,.demo.large .halt{display:none}
+.demo.large iframe{width:100%;height:100%;flex:1}
+#meter{overflow:auto;background:#102d30;color:#edf9f6}
+.instrument{max-width:500px;padding:16px 22px;margin:auto}
+.instrument h3{margin:5px 0;color:#91e3ce;font-size:15px}
+#dial{width:68vw;height:68vw;max-width:245px;max-height:245px;border-radius:50%;background:radial-gradient(circle,#24585a 0%,#103237 75%);border:1px solid #51918a;position:relative;margin:18px auto}
+#dial:before,#dial:after{content:'';position:absolute;background:#437574;left:0;right:0;top:50%;height:1px}
+#dial:after{top:0;bottom:0;left:50%;height:auto;width:1px}
+.ring{position:absolute;left:25%;top:25%;width:50%;height:50%;border-radius:50%;border:1px dashed #437574}
+#ball{position:absolute;top:50%;left:50%;width:28px;height:28px;margin:-14px;border-radius:50%;background:#ffd98a;box-shadow:0 0 17px #cea451;z-index:1;transition:transform .12s linear}
+#values{text-align:center;color:#e9f7f5;font:14px/1.7 monospace}
+#usbBox{border-top:1px solid #356160;margin-top:20px;padding-top:16px;white-space:pre-wrap}
+.instrument small{font-size:13px;color:#afd1c9}
+@media(prefers-reduced-motion:no-preference){
+ #library,.demo.large,#meter{animation:rise .22s ease-out}
+ @keyframes rise{from{transform:translateY(48px);opacity:.35}to{transform:none;opacity:1}}
+}
+</style>
+<section id="library" hidden><div class="wrap">
+<header class="handle"><h2>我的应用</h2><button class="close" aria-label="关闭应用中心">×</button></header>
+<div class="kicker">内置应用</div>
+<button class="hero" id="sensors"><span><b>设备实况</b><small>倾斜手机，查看 USB 外设</small></span><span class="orbit"></span></button>
+<div class="tiles">
+<button class="tile" id="sample"><span class="icon">◴</span><b>单摆实验</b><small>调节摆长与周期</small></button>
+<button class="tile" id="lens"><span class="icon">◎</span><b>相机</b><small>拍照到草稿</small></button>
+</div>
+<div class="kicker" id="appCount">已添加</div>
+<input hidden id="findApp" type="search" placeholder="搜索名称或用途" aria-label="搜索应用">
+<div id="savedList"></div>
+</div></section>
+<div id="stage"></div>
+<section id="meter" hidden><header class="handle"><b style="color:#174740">设备实况</b><button class="close" aria-label="关闭设备实况">×</button></header>
+<div class="instrument"><h3>倾斜手机，观察圆点移动</h3>
+<div id="dial"><div class="ring"></div><div id="ball"></div></div><div id="values">正在读取加速度…</div>
+<div id="usbBox"><h3>USB 外设</h3><div id="usbList">正在检查…</div><small>只查看手机通过转接线连接的设备</small></div><p id="ram"></p></div></section>
+<main><section id="history"></section><section id="live"></section></main>
+<button id="latest" hidden>↓ 最新</button>
+<script>
+(function(){
+'use strict';
+const historyBox=document.querySelector('#history'),live=document.querySelector('#live'),latest=document.querySelector('#latest');
+let port,rev=0,active=null,home=false,loaded=false,photo='',lastFields=[],fresh=false,pinned=true;
+function el(parent,tag,text,cls){
+ const node=document.createElement(tag);
+ if(cls)node.className=cls;
+ if(text!=null)node.textContent=text;
+ if(parent)parent.appendChild(node);
+ return node;
+}
+function button(p,label,go,cls){
+ const node=el(p,'button',label,cls);
+ node.onclick=function(e){if(e.isTrusted)go()};
+ return node;
+}
+function send(op,values){port.postMessage(JSON.stringify(Object.assign({op:op,rev:rev},values)))}
+function bottom(){window.scrollTo(0,document.documentElement.scrollHeight);pinned=true;latest.hidden=true}
+function track(){
+ pinned=document.documentElement.scrollHeight-innerHeight-scrollY<52;
+ latest.hidden=pinned||home||document.body.classList.contains('expanded');
+}
+window.addEventListener('scroll',track);
+window.addEventListener('resize',function(){if(pinned)bottom()});
+latest.onclick=bottom;
+function list(m){
+ home=true;
+ historyBox.textContent='';
+ if(!m.items.length)el(historyBox,'div',m.empty,'empty');
+ m.items.forEach(function(item,i){
+  const box=button(historyBox,'',function(){send('open',{i:i})},'row');
+  const h=el(box,'span',null,'head');
+  el(h,'span',item[2],'tag '+(item[2]==='未发送'?'error':item[2]==='草稿'?'draft':''));
+  el(h,'time',item[3]);el(box,'span',item[0]||'新对话','title');el(box,'span',item[1],'desc');
+ });
+ track();
+}
+function inline(p,text){
+ text.split(/(\*\*[^*\n]+\*\*|\x60[^\x60\n]+\x60)/g).forEach(function(v,n){
+  if(n%2===0)p.appendChild(document.createTextNode(v));
+  else if(v[0]==='*')el(p,'strong',v.slice(2,-2));
+  else el(p,'code',v.slice(1,-1));
+ });
+}
+function prose(box,text){
+ const lines=text.trim().split(/\r?\n/);
+ function cells(s){return s.trim().replace(/^\||\|$/g,'').split('|').map(function(v){return v.trim()})}
+ let p=null;
+ for(let n=0;n<lines.length;n++){
+  const line=lines[n],heading=line.match(/^(#{1,5})\s+(.*)$/);
+  if(!line.trim()){p=null;continue}
+  if(heading){inline(el(box,heading[1].length<3?'h3':'h4'),heading[2]);p=null;continue}
+  if(line.includes('|')&&lines[n+1]&&lines[n+1].includes('|')&&cells(lines[n+1]).every(function(v){return /^:?-{3,}:?$/.test(v)})){
+   const table=el(el(box,'div',null,'table'),'table');
+   function row(s,t){const tr=el(table,'tr');cells(s).forEach(function(v){inline(el(tr,t),v)})}
+   row(line,'th');n++;
+   while(n+1<lines.length&&lines[n+1].includes('|'))row(lines[++n],'td');
+   p=null;continue;
+  }
+  if(!p)p=el(box,'p');else p.appendChild(document.createTextNode('\n'));
+  inline(p,line.replace(/^[-*] /,'•  '));
+ }
+}
+function markdown(box,m,auto){
+ const pattern=/^```([^`\r\n]*)\r?\n([\s\S]*?)^```[ \t]*\r?$/gm;
+ let block,start=0,index=0;
+ while((block=pattern.exec(m.text))){
+  prose(box,m.text.slice(start,block.index));start=pattern.lastIndex;
+  const part=index++,isDemo=m.page===part,hasBackend=m.backend>=0;
+  if(isDemo)preview(box,m.i,block[2],hasBackend,auto&&!hasBackend);
+  let parent=box;
+  if(isDemo||m.backend===part){
+   parent=el(box,'details');el(parent,'summary',isDemo?'查看网页代码':'查看 Python 计算代码');
+  }
+  const card=el(parent,'div',null,'block'),head=el(card,'div',null,'head');
+  el(head,'span',block[1].trim()||'代码');
+  if(m.i!=null)button(head,'复制代码',function(){send('copy',{i:m.i,part:part})});
+  el(card,'pre',block[2].trimEnd());
+ }
+ prose(box,m.text.slice(start));
+}
+function picture(btn,data){
+ btn.textContent='';
+ const img=el(btn,'img');img.alt='查看照片';img.src='data:image/jpeg;base64,'+data;
+}
+const thumbs=new IntersectionObserver(function(entries){
+ entries.forEach(function(e){
+  if(!e.isIntersecting)return;
+  thumbs.unobserve(e.target);
+  send('thumb',{i:Number(e.target.dataset.i),j:Number(e.target.dataset.j)});
+ });
+},{rootMargin:'180px'});
+function message(holder,m,auto){
+ const row=el(holder,'article',null,m.user?'user':''),head=el(row,'div',null,'head');
+ el(head,'span',(m.user?'你':'Codex')+'　·　'+m.time);
+ if(!m.user)button(head,'复制',function(){send('copy',{i:m.i})});
+ if(m.photos&&!m.count)el(row,'small','照片 · 本机没有这张图片的副本','desc');
+ for(let j=0;j<m.count;j++){
+  const btn=button(row,'查看照片',function(){send('photo',{i:m.i,j:j})},'photo');
+  btn.dataset.i=m.i;btn.dataset.j=j;btn.id='img'+m.i+'_'+j;thumbs.observe(btn);
+ }
+ if(m.user)el(row,'div',m.text,'bubble');
+ else markdown(el(row,'div',null,'bot'),m,auto);
+ if(m.checks){
+  const info=el(row,'details');el(info,'summary','查看手机检查');el(info,'div',m.checks);
+ }
+}
+// A frame receives only a JSON calculator. No access to the top-level port.
+function bootstrap(settings,backend){
+ let seq=0,waiting;
+ function failed(){parent.postMessage({type:'renderError'},'*')}
+ window.addEventListener('error',failed);
+ window.addEventListener('unhandledrejection',failed);
+ window.suixing=function(data){
+  return new Promise(function(resolve,reject){
+   if(!backend){reject(new Error("本应用没有计算程序"));return}
+   if(waiting){reject(new Error('正在计算，请稍后重试'));return}
+   const input=JSON.stringify(data);
+   if(!input||input.length>4096){reject(new Error('参数过长或格式错误'));return}
+   const id=++seq;
+   waiting={id:id,resolve:resolve,reject:reject};
+   parent.postMessage({type:'calculate',request:id,input:input},'*');
+  });
+ };
+ window.suixing.state=JSON.parse(decodeURIComponent(settings));
+ window.suixing.save=function(obj){
+  if(!obj||Array.isArray(obj)||typeof obj!=='object')return;
+  const value=JSON.stringify(obj);
+  if(value.length>4096)return;
+  window.suixing.state=JSON.parse(value);
+  parent.postMessage({type:'checkpoint',value:value},'*');
+ };
+ window.addEventListener('message',function(e){
+  if(e.source!==parent||!waiting||!e.data||e.data.request!==waiting.id)return;
+  const pending=waiting;waiting=null;
+  if(e.data.error)pending.reject(new Error(e.data.error));else pending.resolve(e.data.result);
+ });
+}
+const demos=new Map();
+const library=document.querySelector('#library'),stage=document.querySelector('#stage'),meter=document.querySelector('#meter');
+const byId=id=>document.getElementById(id);
+// Keep the hidden conversation out of TalkBack's navigation while a sheet is open.
+function focusSheet(){
+ const page=active&&active.box.classList.contains('large')?active.box:!meter.hidden?meter:!library.hidden?library:null;
+ document.querySelectorAll('[data-covered]').forEach(function(node){
+  node.removeAttribute('aria-hidden');node.removeAttribute('data-covered');
+ });
+ for(let node=page;node&&node!==document.body;node=node.parentElement){
+  Array.prototype.forEach.call(node.parentElement.children,function(sibling){
+   if(sibling!==node&&sibling.tagName!=='SCRIPT'){
+    sibling.setAttribute('aria-hidden','true');sibling.setAttribute('data-covered','');
+   }
+  });
+ }
+}
+function layer(on){
+ focusSheet();
+ document.body.classList.toggle('expanded',on);
+ send('layer',{on:on});track();
+}
+function dragClose(header,close){
+ let y=null;
+ header.addEventListener('touchstart',function(e){
+  y=e.touches.length===1?e.touches[0].clientY:null;
+ },{passive:true});
+ header.addEventListener('touchend',function(e){
+  if(y!==null&&e.changedTouches[0].clientY-y>64)close();
+  y=null;
+ });
+ header.addEventListener('touchcancel',function(){y=null});
+}
+function back(){
+ if(!meter.hidden){meter.hidden=true;send('stop');if(library.hidden)layer(false);else focusSheet();return}
+ if(active&&active.box.classList.contains('large')){stop(true);return}
+ if(!library.hidden){library.hidden=true;stage.textContent='';layer(false)}
+}
+[library,meter].forEach(function(page){
+ page.querySelector('.close').onclick=back;
+ dragClose(page.querySelector('.handle'),back);
+});
+byId('sensors').onclick=function(){send('meter')};
+byId('sample').onclick=function(){send('start',{i:-2})};
+byId('lens').onclick=function(){send('camera')};
+function shelf(m){
+ stop(false);stage.textContent='';meter.hidden=true;library.hidden=false;
+ const saved=byId('savedList');saved.textContent='';
+ const search=byId('findApp');
+ search.hidden=m.items.length<5;search.value='';
+ byId('appCount').textContent='已添加 · '+m.items.length;
+ if(!m.items.length)el(saved,'p','在对话中点「添加应用」，以后可以直接打开，也可以让 Codex 帮你调用。');
+ m.items.slice().reverse().forEach(function(item){
+  const row=el(saved,'div',null,'saved');
+  const open=button(row,'',function(){send('entry',{key:item.key})});
+  el(open,'span',Array.from(item.title)[0]||'◇','appIcon');
+  const info=el(open,'span',null,'appInfo');
+  el(info,'b',item.title);
+  const kind=item.python&&item.description?'可调用':'可打开';
+  el(info,'small','v'+(item.version||1)+' · '+kind+(item.description?' · '+item.description:''));
+  row.dataset.query=(item.title+' '+(item.description||'')).toLowerCase();
+  button(row,'管理',function(){send('entry',{key:item.key,manage:true})});
+ });
+ const empty=el(saved,'p','没有匹配的应用');empty.hidden=true;
+ search.oninput=function(){
+  let count=0;
+  saved.querySelectorAll('.saved').forEach(function(row){
+   row.hidden=!row.dataset.query.includes(search.value.trim().toLowerCase());
+   if(!row.hidden)count++;
+  });
+  empty.hidden=count!==0;
+ };
+ layer(true);
+}
+function expand(d){
+ if(active!==d)return;
+ d.box.classList.add('large');d.head.classList.add('handle');layer(true);
+}
+function stop(notify){
+ if(!active)return;
+ const d=active,wasFull=d.box.classList.contains('large');
+ active=null;
+ d.box.classList.remove('large');d.head.classList.remove('handle');
+ d.frame.remove();d.notice.hidden=true;d.zoom.hidden=true;d.run.textContent=d.label;d.run.className='start';
+ if(d.box.parentNode===stage)stage.textContent='';
+ if(notify)send('stop');
+ if(wasFull&&library.hidden)layer(false);else if(wasFull)focusSheet();
+}
+function mount(d,html,session,large,state){
+ stop(false);active=d;d.session=session;d.pending=null;
+ d.state=state||d.state||{};
+ d.zoom.hidden=false;d.run.textContent='停止';d.run.className='halt';
+ const frame=document.createElement('iframe');d.frame=frame;
+ frame.title='互动演示';frame.setAttribute('sandbox','allow-scripts');
+ frame.setAttribute('allow','camera \'none\'; microphone \'none\'; geolocation \'none\'');
+ frame.referrerPolicy='no-referrer';
+ const settings=encodeURIComponent(JSON.stringify(d.state)).replace(/'/g,'%27');
+ const documentText='<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">'+
+  '<script>('+bootstrap.toString()+')('+JSON.stringify(settings)+','+Boolean(d.backend)+')<\/script>'+html;
+ d.notice.hidden=true;d.box.appendChild(frame);
+ if(large)expand(d);
+ // Android may still be hiding the keyboard or sizing the full-screen sheet.
+ function loadWhenSized(){
+  if(active!==d||d.frame!==frame)return;
+  if(!frame.clientWidth||!frame.clientHeight){requestAnimationFrame(loadWhenSized);return}
+  frame.srcdoc=documentText;
+ }
+ requestAnimationFrame(loadWhenSized);
+}
+function preview(p,i,html,backend,auto,title){
+ const name=html.match(/<title[^>]*>([^<]{1,80})<\/title>/i);
+ const caption=title||(i===-2?'单摆实验':name?name[1].trim().slice(0,36):'互动演示');
+ const d={box:el(p,'div',null,'demo'),backend:backend,i:i,label:backend?'运行':'打开',state:{}};
+ if(p!==stage)demos.set(i,d);
+ const head=d.head=el(d.box,'div',null,'head'),tools=el(null,'div');
+ el(head,'span',caption);head.appendChild(tools);
+ if(i>=0)button(tools,'添加应用',function(){send('pin',{i:i,title:caption,state:d.state})});
+ d.zoom=button(tools,'展开',function(){expand(d)},'zoom');
+ d.zoom.hidden=true;
+ d.run=button(tools,d.label,function(){
+  if(active===d){stop(true);return}
+  stop(true);
+  if(backend)send('start',{i:i});else mount(d,html,0,true);
+ },'start');
+ button(tools,'×',back,'close').setAttribute('aria-label','关闭应用');
+ d.notice=el(d.box,'div','应用运行出错。请关闭后重试，或回到对话让 Codex 修改。','notice');
+ d.notice.hidden=true;
+ dragClose(head,function(){if(d.box.classList.contains('large'))back()});
+ if(auto)mount(d,html,0,false);
+ return d;
+}
+function motion(m){
+ if(m.error){byId('values').textContent='当前无法读取加速度';return}
+ function component(x){return (x/9.80665).toFixed(2)}
+ byId('values').textContent='X '+component(m.x)+'　Y '+component(m.y)+'　Z '+component(m.z)+' g';
+ const radius=byId('dial').clientWidth/2-16,scale=radius/Math.max(9.81,Math.sqrt(m.x*m.x+m.y*m.y));
+ byId('ball').style.transform='translate('+(-m.x*scale)+'px,'+(m.y*scale)+'px)';
+}
+function history(m){
+ const oldHeight=document.documentElement.scrollHeight,oldY=scrollY,follow=!loaded||pinned;
+ if(m.reset){
+  thumbs.disconnect();stop(false);demos.clear();historyBox.textContent='';fresh=m.fresh;loaded=true;
+ }else if(document.querySelector('.more'))document.querySelector('.more').remove();
+ const fragment=document.createDocumentFragment();
+ if(m.start)button(fragment,'查看更早的消息',function(){send('more',{i:m.start})},'more').addEventListener('click',function(){this.disabled=true});
+ if(fresh&&m.items.length===0){
+  const card=el(fragment,'section',null,'welcome');
+  el(card,'h3','今天想聊点什么？');el(card,'p','提个问题，或试试互动实验。');
+  preview(card,-2,'',true,false);
+ }
+ m.items.forEach(function(item,k){message(fragment,item,m.reset&&k===m.items.length-1&&follow&&!lastFields[0])});
+ historyBox.insertBefore(fragment,historyBox.firstChild);
+ updateLive();
+ if(!m.reset)window.scrollTo(0,oldY+document.documentElement.scrollHeight-oldHeight);
+ else if(follow)bottom();else window.scrollTo(0,oldY);
+ track();
+}
+function updateLive(){
+ live.textContent='';
+ const welcome=document.querySelector('.welcome'),f=lastFields;
+ if(welcome){
+  welcome.hidden=!!(f[0]||photo||f[3]||(f[2]&&!f[2].startsWith('今天想聊点什么')));
+  if(!welcome.hidden)return;
+  if(active&&active.i===-2&&library.hidden)stop(true);
+ }
+ if(photo)picture(button(live,'',function(){send('picture')},'photo'),photo);
+ if(f[0])el(el(live,'article',null,'user'),'div',f[0],'bubble');
+ if(f[1])el(live,'div',f[1],'checks');
+ if(f[3]){
+  el(live,'div',f[2],'error');
+  button(live,'编辑',function(){send('edit')});button(live,'删除未发消息',function(){send('discard')});
+ }else if(f[2]){
+  const box=el(live,'div',null,'bot');
+  const code=f[2].search(/^```(html|python backend)[ \t]*\r?$/im);
+  markdown(box,{text:code<0?f[2]:f[2].slice(0,code)+'\n正在准备演示…'});
+ }
+}
+function receive(e){
+ const m=JSON.parse(e.data);
+ rev=m.rev;
+ switch(m.kind){
+  case 'home':list(m);break;
+  case 'history':history(m);break;
+  case 'thumb':{
+   const btn=document.getElementById('img'+m.i+'_'+m.j);
+   if(btn)picture(btn,m.data);break;
+  }
+  case 'image':photo=m.data;updateLive();break;
+  case 'live':lastFields=m.fields;updateLive();if(m.follow||pinned)bottom();break;
+  case 'pause':
+   stop(false);meter.hidden=true;library.hidden=true;document.body.classList.remove('expanded');focusSheet();track();break;
+  case 'back':back();break;
+  case 'shelf':shelf(m);break;
+  case 'meter':
+   stop(false);meter.hidden=false;layer(true);byId('values').textContent='正在读取加速度…';byId('ball').style.transform='none';break;
+  case 'motion':if(!meter.hidden)motion(m);break;
+  case 'ram':
+   if(!meter.hidden)byId('ram').textContent='系统可用内存　'+m.available+' / '+m.total+' MiB'+(m.low?'　偏低':'');
+   break;
+  case 'usb':
+   byId('usbList').textContent=m.error?'暂时无法检查':m.devices.length?m.devices.join('\n'):m.host?'未检测到外设':'系统未声明 USB 主机支持';break;
+  case 'saved':{
+   const d=preview(stage,-4,m.html,m.python,false,m.title);
+   mount(d,m.html,m.session,true,m.state);break;
+  }
+  case 'start':{
+   const d=!library.hidden&&m.i===-2?preview(stage,-2,'',true,false):demos.get(m.i);
+   if(d)mount(d,m.html,m.session,true,m.state);
+   break;
+  }
+  case 'result':{
+   if(!active||m.session!==active.session||m.request!==active.pending)break;
+   active.pending=null;
+   const answer={request:m.request};
+   try{answer.result=JSON.parse(m.output)}catch(err){answer.error=m.error||'计算失败，请检查程序和输出大小'}
+   active.notice.hidden=!answer.error;
+   active.frame.contentWindow.postMessage(answer,'*');break;
+  }
+ }
+}
+window.addEventListener('message',function(e){
+ if(!port&&e.data==='init'&&e.ports.length===1){
+  port=e.ports[0];port.onmessage=receive;send('ready');return;
+ }
+ if(!active||e.source!==active.frame.contentWindow)return;
+ const data=e.data;
+ if(data&&data.type==='renderError'){active.notice.hidden=false;return}
+ if(data&&data.type==='checkpoint'&&typeof data.value==='string'&&data.value.length<=4096){
+  try{
+   const state=JSON.parse(data.value);
+   if(!state||typeof state!=='object'||Array.isArray(state))return;
+   active.state=state;
+   send('checkpoint',{i:active.i,session:active.session,state:state});
+  }catch(ignore){}
+  return;
+ }
+ if(!active.backend||active.pending!==null)return;
+ if(!data||data.type!=='calculate'||!Number.isSafeInteger(data.request)||typeof data.input!=='string'||data.input.length>4096)return;
+ active.pending=data.request;
+ send('call',{i:active.i,session:active.session,request:data.request,input:data.input});
+});
+})();
+</script></html>

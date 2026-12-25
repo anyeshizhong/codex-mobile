@@ -1,0 +1,62 @@
+<html lang="zh"><meta charset="utf-8"><style>
+*{box-sizing:border-box}body{background:#102e32;color:#e7fff5;margin:0;padding:15px;font:14px sans-serif}
+header,label{display:flex;align-items:center;justify-content:space-between}b{font-size:17px}#stat{color:#8fe7c4;font:14px monospace}
+canvas{display:block;width:100%;height:calc(100vh - 155px);min-height:160px}input{width:100%;margin:12px 0 4px;accent-color:#50dcac}small{color:#a4c3c2}
+</style>
+<header><b>摆动周期</b><span id="stat">计算轨迹中…</span></header>
+<canvas></canvas>
+<label for="length">摆长 <strong id="cm">80 cm</strong></label>
+<input id="length" type="range" min="20" max="160" step="5" value="80">
+<small>初始角 42°　·　重力加速度 9.81 m/s²</small>
+<script>
+(function(){
+var canvas=document.querySelector('canvas'), c=canvas.getContext('2d'), slider=document.querySelector('input');
+var stat=document.querySelector('#stat'), series, length, epoch, pending=false, timer;
+function resize(){
+ var w=canvas.clientWidth*2,h=canvas.clientHeight*2;
+ if(w&&h&&(canvas.width!==w||canvas.height!==h)){canvas.width=w;canvas.height=h}
+}
+if(window.suixing.state.cm)slider.value=window.suixing.state.cm;
+document.querySelector('#cm').textContent=slider.value+' cm';
+resize();window.onresize=resize;
+if(window.ResizeObserver)new ResizeObserver(resize).observe(canvas);
+async function compute(){
+ if(pending)return;
+ pending=true;
+ var cm=Number(slider.value);
+ stat.textContent='计算轨迹中…';
+ try{
+   var result=await window.suixing({cm:cm});
+   length=cm;series=result;epoch=performance.now();
+   stat.textContent=series.seconds.toFixed(3)+' s';
+ }catch(e){stat.textContent='计算失败，拖动重试'}
+ pending=false;
+ if(cm!==Number(slider.value))compute();
+}
+slider.oninput=function(){
+ document.querySelector('#cm').textContent=slider.value+' cm';
+ window.suixing.save({cm:Number(slider.value)});
+ clearTimeout(timer);timer=setTimeout(compute,180);
+};
+function draw(t){
+ requestAnimationFrame(draw);
+ if(!series||t<epoch)return;
+ if(!window.ResizeObserver||canvas.width<=300)resize();
+ var a=series.angles,p=((t-epoch)/(series.seconds*1000)%1)*a.length,i=Math.floor(p);
+ var angle=a[i]+(a[(i+1)%a.length]-a[i])*(p-i),r=92+length*1.2;
+ var x=r*Math.sin(angle),y=r*Math.cos(angle);
+ var scale=Math.min(canvas.width/440,canvas.height/356);
+ c.clearRect(0,0,canvas.width,canvas.height);c.save();c.translate(canvas.width/2,canvas.height/2-148*scale);
+ c.scale(scale,scale);
+ c.lineWidth=2;c.strokeStyle='#3a6165';c.setLineDash([6,8]);
+ c.beginPath();c.moveTo(0,0);c.lineTo(0,315);c.stroke();
+ c.beginPath();c.arc(0,0,r,Math.PI/2-.735,Math.PI/2+.735);c.stroke();
+ c.setLineDash([]);c.strokeStyle='#b3dfd8';c.lineWidth=3;
+ c.beginPath();c.moveTo(0,0);c.lineTo(x,y);c.stroke();
+ c.fillStyle='#96f1cd';c.beginPath();c.arc(0,0,7,0,7);c.fill();
+ c.shadowBlur=24;c.shadowColor='#ffcc69';c.fillStyle='#ffd17b';
+ c.beginPath();c.arc(x,y,20,0,7);c.fill();c.restore();
+}
+requestAnimationFrame(draw);compute();
+})();
+</script></html>
