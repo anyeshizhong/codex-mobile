@@ -1,0 +1,70 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>串口助手</title>
+<style>
+html,body{margin:0;height:100%;color:#e9faf5;background:#10292a}
+main{max-width:760px;height:100%;margin:auto;display:flex;flex-direction:column;padding:12px}
+section{display:flex;align-items:center;flex-wrap:wrap;flex-shrink:0}
+b{font-size:18px}small{color:#a7cfc8;font-size:13px}
+button,select,input{border:0;padding:8px 10px;border-radius:10px;background:#254547;color:#edf9f7;font-size:15px}
+button:active{background:#437269}button:disabled{opacity:.48}
+#toggle,#send{background:#98efd2;color:#0b3832;font-weight:bold}
+#baud{margin:0 6px 0 auto}
+label{font-size:14px;min-height:44px;display:flex;align-items:center;margin-right:12px}
+input[type=checkbox]{width:18px;height:18px;margin:0 6px 0 0}
+#clear{margin-left:auto;background:transparent;color:#abdfd4}
+#log{flex:1;min-height:80px;background:#081d20;color:#b8f6da;font:14px/1.55 monospace;border-radius:14px;padding:12px;white-space:pre-wrap;word-break:break-all;overflow:auto;margin:0 0 8px}
+#input{min-width:0;flex:1;margin-right:7px}
+#note{font-size:13px;margin-top:6px;color:#ffdc96;min-height:21px}
+#stats{margin:0 0 6px}
+</style>
+<main>
+<section><b>CH340</b><select id="baud" aria-label="波特率"><option>9600</option><option>19200</option><option>38400</option><option>57600</option><option selected>115200</option><option>230400</option></select><button id="toggle">连接</button></section>
+<div id="note" role="status">接入 CH340 后点连接 · 8N1</div>
+<section><label><input id="hex" type="checkbox">HEX 收发</label><label><input id="lf" type="checkbox" checked>追加 LF</label><button id="clear">清空</button></section>
+<pre id="log"></pre>
+<small id="stats">RX 0 B　 TX 0 B</small>
+<section><input id="input" placeholder="发送文本" autocomplete="off" aria-label="发送内容"><button id="send" disabled>发送</button></section>
+</main>
+<script>
+const api=window.suixing.serial,$=id=>document.getElementById(id);
+let active=false,rx=0,tx=0,decoder=new TextDecoder();
+function status(s){$('note').textContent=s}
+function count(){$('stats').textContent='RX '+rx+' B　 TX '+tx+' B'}
+function set(on){
+ active=on;$('toggle').textContent=on?'断开':'连接';$('baud').disabled=on;$('send').disabled=!on;
+ decoder=new TextDecoder();
+}
+function append(text){
+ const log=$('log'),follow=log.scrollHeight-log.clientHeight-log.scrollTop<26;
+ log.textContent=(log.textContent+text).slice(-16384);
+ if(follow)log.scrollTop=log.scrollHeight;
+}
+api.onDisconnect(reason=>{set(false);status(reason)});
+api.onData(bytes=>{
+ rx+=bytes.length;count();
+ append($('hex').checked?Array.from(bytes,x=>x.toString(16).padStart(2,'0')).join(' ').toUpperCase()+' ':decoder.decode(bytes,{stream:true}));
+});
+$('toggle').onclick=async function(){
+ this.disabled=true;
+ try{
+  if(active){await api.close();set(false);status('已断开')}
+  else{status('正在连接…');await api.open({baudRate:Number($('baud').value)});set(true);status('已连接 · 8N1 · 退出或切后台自动断开')}
+ }catch(e){status(e.message)}finally{this.disabled=false}
+};
+$('hex').onchange=function(){
+ decoder=new TextDecoder();$('lf').disabled=this.checked;$('input').placeholder=this.checked?'例如 50 49 4E 47 0A':'发送文本';
+};
+$('send').onclick=async function(){
+ this.disabled=true;
+ try{
+  const text=$('input').value;
+  let data;
+  if($('hex').checked){
+   const hex=text.replace(/\s/g,'');
+   if(!/^(?:[a-f0-9]{2})+$/i.test(hex))throw new Error('请输入成对的十六进制字节');
+   data=Uint8Array.from(hex.match(/../g),x=>parseInt(x,16));
+  }else data=new TextEncoder().encode(text+($('lf').checked?'\n':''));
+  await api.write(data);tx+=data.length;count();status('已发送 '+data.length+' 字节');
+ }catch(e){status(e.message)}finally{this.disabled=!active}
+};
+$('clear').onclick=()=>{$('log').textContent='';rx=tx=0;decoder=new TextDecoder();count()};
+</script></html>

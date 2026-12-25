@@ -121,6 +121,29 @@ def test(browser, width):
     assert tab.locator("img").count() == 0
     layout()
     tab.screenshot(path=ROOT / f"out/home-{width}.png")
+    dispatch("shelf", home=True, runtime=False, items=[
+        dict(key="motor",title="电机调速",python=True,recent=99),
+        dict(key="timer",title="专注时钟",python=False,pinned=True),
+        dict(key="read",title="阅读计时",python=False,recent=40)])
+    tab.locator("#tabs").wait_for()
+    assert tab.locator(".saved b").all_text_contents()==["专注时钟","电机调速","阅读计时"]
+    assert tab.locator("#sample").is_hidden()
+    assert tab.locator(".saved").nth(1).locator("button").first.is_disabled()
+    tab.wait_for_timeout(300)
+    assert tab.locator("#library").evaluate("e=>e.scrollWidth<=e.clientWidth")
+    tab.screenshot(path=ROOT / f"out/tools-{width}.png")
+    tab.get_by_text("已置顶",exact=True).click()
+    assert take("favorite")["key"]=="timer"
+    tab.locator("#createTool").click()
+    take("create")
+    tab.locator("#chats").click()
+    tab.locator("#library").wait_for(state="hidden")
+    dispatch("history",runtime=False,reset=True,start=0,items=[dict(i=0,text="```sh\n"+"echo hi\n"*15+"```")])
+    tab.get_by_text("sh · 15 行 · 展开").wait_for()
+    assert not tab.locator("pre").is_visible()
+    tab.locator("summary").click()
+    tab.get_by_text("复制代码").click()
+    assert take("copy")["part"]==0
     tab.reload()
     tab.evaluate(INIT)
     take("ready")
@@ -156,6 +179,13 @@ def test(browser, width):
     layout()
     tab.screenshot(path=ROOT / f"out/experiment-{width}.png")
     assert tab.locator(".large").count() == 1
+    tab.locator(".large .desk").click()
+    assert take("desk")["on"]
+    dispatch("desk",on=True)
+    tab.get_by_text("关闭常亮",exact=True).first.wait_for(state="attached")
+    tab.locator(".large .desk").click()
+    assert not take("desk")["on"]
+    dispatch("desk",on=False)
     saved = take("checkpoint")
     assert saved["state"] == {"cm":160} and saved["session"] == 4
     tab.locator(".large .close").click()
@@ -262,6 +292,51 @@ fetch("https://blocked.invalid/test").catch(()=>v.textContent+=' offline')
     tab.get_by_text("编辑").click()
     take("edit")
     check_reply(tab, dispatch, take)
+    dispatch("pause")
+    dispatch("shelf",items=[],runtime=False,home=True)
+    tab.locator("#external").click()
+    take("external")
+    dispatch("saved",i=-5,session=41,title="外接文件",html=(RAW/"external.html").read_text("utf8"))
+    ask=take("hardware")
+    assert ask["i"]==-5 and ask["method"]=="list" and ask["session"]==41
+    dispatch("hardware",request=ask["request"],session=41,error="DENIED · 未授权")
+    frame.get_by_text("DENIED", exact=False).wait_for()
+    frame.locator("#pick").click()
+    ask=take("hardware")
+    assert ask["method"]=="pick"
+    dispatch("hardware",request=ask["request"],session=41,value=True)
+    ask=take("hardware")
+    dispatch("hardware",request=ask["request"],session=41,value={"items":[{"name":"boot.txt","size":4,"dir":False}]})
+    frame.get_by_text("boot.txt",exact=False).click()
+    ask=take("hardware")
+    assert ask["method"]=="read" and ask["args"]=={"path":"boot.txt"}
+    dispatch("hardware",request=ask["request"],session=41,value={"text":"<b>DATA</b>"})
+    frame.get_by_text("<b>DATA</b>").wait_for()
+    tab.locator(".large .close").click()
+    tab.locator("#serial").click()
+    take("serial")
+    dispatch("saved",i=-6,session=42,title="串口助手",html=(RAW/"serial.html").read_text("utf8"))
+    frame.locator("#toggle").click()
+    ask=take("hardware")
+    assert ask["method"]=="open" and ask["args"]["baudRate"]==115200
+    dispatch("hardware",request=ask["request"],session=42,value=True)
+    frame.get_by_text("断开",exact=True).wait_for()
+    dispatch("hardware",session=41,bytes="QUFB")
+    dispatch("hardware",session=42,bytes="5L0=")
+    dispatch("hardware",session=42,bytes="oA==")
+    frame.locator("#log").get_by_text("你",exact=True).wait_for()
+    frame.locator("#hex").check()
+    frame.locator("#input").fill("00 ff 41")
+    frame.locator("#send").click()
+    ask=take("hardware")
+    assert ask["method"]=="write" and ask["args"]["base64"]=="AP9B"
+    dispatch("hardware",request=ask["request"],session=42,value=True)
+    dispatch("hardware",session=42,lost="DETACHED · 设备已拔出")
+    frame.get_by_text("DETACHED",exact=False).wait_for()
+    assert frame.locator("#send").is_disabled()
+    assert frame.locator("body").evaluate("e=>e.scrollWidth<=innerWidth")
+    dispatch("back")
+    dispatch("back")
     assert set(network) == {ORIGIN}, network
     assert not errors, errors
     tab.close()

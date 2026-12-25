@@ -63,6 +63,10 @@ final class AppRegistry {
         if(demo.html.isEmpty())throw new IOException("应用缺少可用页面");
         int version=expected+1;
         JSONObject entry=meta(name,desc,!demo.python.isEmpty(),version);
+        if(expected>0){
+            JSONObject previous=items.getJSONObject(key);
+            entry.put("pinned",previous.optBoolean("pinned")).put("recent",previous.optLong("recent"));
+        }
         String path=filename(key,version);
         Composer.write(c,path,new JSONObject().put("text",source));
         if(!source.equals(Composer.read(c,path).getString("text")))throw new IOException("应用保存失败");
@@ -71,6 +75,12 @@ final class AppRegistry {
         commit(c,items);
         if(expected>0)c.deleteFile(filename(key,expected));
         return key;
+    }
+    static synchronized void organize(Context c,String key,boolean toggle)throws Exception{
+        JSONObject items=index(c),item=items.getJSONObject(key);
+        if(toggle)item.put("pinned",!item.optBoolean("pinned"));
+        else item.put("recent",System.currentTimeMillis());
+        commit(c,items);
     }
     static synchronized void describe(Context c,String key,int version,String desc)throws Exception{
         JSONObject items=index(c);
@@ -101,15 +111,21 @@ final class AppRegistry {
     }
     static JSONArray capabilities(Context c,boolean runtime)throws Exception{
         JSONArray apps=list(c);
-        apps.put(meta("单摆实验","input: {cm: 20..160}, returns seconds",true,1).put("key","pendulum"));
+        if(runtime)apps.put(meta("单摆实验","input: {cm: 20..160}, returns seconds",true,1).put("key","pendulum"));
         apps.put(meta("设备实况","手机前台显示倾斜和 USB 列表，不返回传感器数据",false,1).put("key","meter"));
         for(int i=0;i<apps.length();i++){
             JSONObject item=apps.getJSONObject(i);
+            if(!runtime&&item.getBoolean("python")){apps.remove(i--);continue;}
+            item.remove("pinned");item.remove("recent");
             item.put("id",item.remove("key"));
             boolean callable=runtime&&item.getBoolean("python")&&(!item.optString("description").isEmpty());
             item.remove("python");
             item.put("actions",callable?"open,call":"open");
         }
+        apps.put(meta("外接文件","SD 卡或 U 盘，input: {op: list 或 read, path: 相对路径}，根目录用空字符串",false,1)
+            .put("id","external").put("actions","open,call"));
+        apps.put(meta("串口助手","CH340，只读采集 3 秒，input: {baudRate: 115200}",false,1)
+            .put("id","serial").put("actions","open,call"));
         return apps;
     }
 }

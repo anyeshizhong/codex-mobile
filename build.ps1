@@ -22,11 +22,12 @@ if ((Get-Item -LiteralPath $out).Attributes -band [IO.FileAttributes]::ReparsePo
   throw 'Build output must be a local directory, not a link'
 }
 $work = Join-Path $out ([guid]::NewGuid().ToString('N'))
-$apk = if ($CheckOnly) { Join-Path $work 'check.apk' } elseif ($Portable) { Join-Path $PSScriptRoot 'Suixing101-portable.apk' } else { Join-Path $PSScriptRoot 'Suixing101.apk' }
+$apk = if ($CheckOnly) { Join-Path $work 'check.apk' } elseif ($Portable) { Join-Path $PSScriptRoot 'Suixing110-portable.apk' } else { Join-Path $PSScriptRoot 'Suixing110.apk' }
 New-Item -ItemType Directory -Path $work | Out-Null
 try {
   New-Item -ItemType Directory -Path "$work\classes" | Out-Null
   Invoke-BuildTool python -B -X utf8 tools\terminal_deps.py $work
+  Invoke-BuildTool python -B -X utf8 tools\usb_deps.py $work
   if (!$Portable) { Invoke-BuildTool python -B -X utf8 tools\runtime_deps.py $work }
   Invoke-BuildTool "$bt\aapt.exe" package -f -M android\AndroidManifest.xml -S android\res -S "$work\res" -A "$work\assets" -I $android -J "$work\src" --extra-packages com.termux.view -F "$work\raw.apk"
   $src = @((Get-ChildItem android\*.java).FullName) + (Get-ChildItem "$work\src" -Recurse -Filter *.java).FullName

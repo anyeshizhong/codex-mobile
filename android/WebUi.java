@@ -29,6 +29,7 @@ final class WebUi {
     AlertDialog dialog;
     WebPolicy.Preview active;
     final CanvasShelf shelf;
+    final Hardware hardware;
     JSONArray deferred;
     final Map<View,Integer> hidden=new IdentityHashMap<>();
     boolean full,reloadAfterClose;
@@ -40,7 +41,34 @@ final class WebUi {
         rows=deferred=null;
         a.all=new ArrayList<>();a.filtered.clear();
     }
+    private boolean desk;
+    private int previousBars;
+    private final BroadcastReceiver power=new BroadcastReceiver(){
+        public void onReceive(Context context,Intent intent){desk(false);}
+    };
+    void desk(boolean on){
+        if(on==desk)return;
+        Window window=a.getWindow();
+        View decor=window.getDecorView();
+        if(on){
+            if(!full||!a.foreground||!a.getSystemService(android.os.BatteryManager.class).isCharging()){
+                a.toast("请接通电源后再开启常亮");return;
+            }
+            try{a.registerReceiver(power,new IntentFilter(Intent.ACTION_POWER_DISCONNECTED));}
+            catch(RuntimeException unavailable){a.toast("暂时无法开启常亮");return;}
+            previousBars=decor.getSystemUiVisibility();
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            decor.setSystemUiVisibility(previousBars|View.SYSTEM_UI_FLAG_FULLSCREEN|
+                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+        }else{
+            a.unregisterReceiver(power);
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            decor.setSystemUiVisibility(previousBars);
+        }
+        desk=on;send("desk","on",on);
+    }
     void fullscreen(boolean on){
+        if(!on)desk(false);
         if(full==on)return;
         full=on;
         if(on){
@@ -81,7 +109,7 @@ final class WebUi {
     }
     WebUi(Main a,String chat){
         this.a=a;this.chat=chat;fallback=a.list;
-        shelf=new CanvasShelf(this);
+        shelf=new CanvasShelf(this);hardware=new Hardware(this);
         view=new WebView(a);
         view.setBackgroundColor(Main.bg);
         a.flex(a.root,view);
@@ -143,10 +171,11 @@ final class WebUi {
     }
     void pause(){
         if(closed)return;
+        if(hardware.systemPrompt()){hardware.disconnect();desk(false);view.onPause();return;}
         stop();shelf.hide();send("pause");fullscreen(false);view.onPause();
     }
     void stop(){
-        JobSlot.cancel(this);shelf.stop();session++;running=-1;active=null;busy=false;
+        session++;hardware.stop();desk(false);JobSlot.cancel(this);shelf.stop();running=-1;active=null;busy=false;
         if(dialog!=null){dialog.dismiss();dialog=null;}
     }
     void send(String kind,Object... values){
@@ -169,7 +198,7 @@ final class WebUi {
         String sig=a.all.size()+":"+data;
         if(sig.equals(lastHome))return;
         lastHome=sig;rev++;
-        send("home","items",data,"empty",a.all.isEmpty()?"从右上角「＋ 新对话」开始":"没有匹配的会话");
+        send("home","items",data,"empty",a.all.isEmpty()?"点「＋ 新对话」开始":"没有匹配的会话");
     }
     void history(JSONArray messages){
         if(full){deferred=messages;return;}
@@ -195,7 +224,7 @@ final class WebUi {
                 }
                 data.put(item);
             }
-            send("history","items",data,"start",start,"reset",reset,"fresh",Outbox.fresh(chat));
+            send("history","runtime",PhoneRuntime.full(a),"items",data,"start",start,"reset",reset,"fresh",Outbox.fresh(chat));
         }catch(Exception e){fail();}
     }
     static String shown(TextView t){return t.getVisibility()==View.VISIBLE?t.getText().toString():"";}
@@ -220,6 +249,8 @@ final class WebUi {
         }
         if(!ready)return;
         int i=msg.optInt("i",-1);
+        if("hardware".equals(op)){hardware.handle(msg);return;}
+        if("desk".equals(op)){desk(msg.optBoolean("on"));return;}
         if("stop".equals(op)){stop();return;}
         if("layer".equals(op)){
             if(!msg.optBoolean("on")){shelf.hide();fullscreen(false);}
@@ -227,6 +258,9 @@ final class WebUi {
             return;
         }
         if(a.foreground&&shelf.visible){
+            if("create".equals(op)){a.createTool();return;}
+            if("favorite".equals(op)){shelf.togglePin(msg.optString("key"));return;}
+            if("external".equals(op)||"serial".equals(op)){shelf.hardware(op);return;}
             if("meter".equals(op)){shelf.monitor();return;}
             if("camera".equals(op)){Browser.cameraSheet(a);return;}
             if("entry".equals(op)){shelf.entry(msg.optString("key"),msg.optBoolean("manage"));return;}
@@ -287,6 +321,7 @@ final class WebUi {
     }
     void requestRun(int i,WebPolicy.Preview demo,Runnable show){
         stop();
+        if(!demo.python.isEmpty()&&!PhoneRuntime.full(a)){a.toast("此应用需要完整版");return;}
         if(demo.python.isEmpty()){start(i,demo);show.run();return;}
         try{
             if(!PhoneRun.valid(new JSONObject().put("language","python").put("code",demo.python.replace("\r\n","\n")))){

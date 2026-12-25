@@ -59,7 +59,7 @@ final class DeviceActions {
     void withStorage(Runnable next){
         if(hasStorage()){next.run();return;}
         pendingStorageAction=next;
-        try{a.requestPermissions(new String[]{READ_PERM,WRITE_PERM},48);}
+        try{a.explain("此版本 Android 需要存储权限才能在工作区读写项目和收发文件。",new String[]{READ_PERM,WRITE_PERM},48);}
         catch(Exception e){pendingStorageAction=null;a.toast("无法申请存储权限");}
     }
     void storagePermission(boolean granted){

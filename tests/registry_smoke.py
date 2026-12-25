@@ -46,14 +46,19 @@ public class TestRegistry {
         check(AppRegistry.capabilities(c,true).getJSONObject(0).getString("actions").equals("open"));
         AppRegistry.describe(c,key,1,"Set rpm");
         check(AppRegistry.capabilities(c,true).getJSONObject(0).getString("actions").contains("call"));
+        AppRegistry.organize(c,key,true);
+        AppRegistry.organize(c,key,false);
+        check(!AppRegistry.capabilities(c,true).toString().contains("recent"));
         check(AppRegistry.install(c,key,1,"motor","Set rpm",src,null).equals(key));
+        check(AppRegistry.index(c).getJSONObject(key).getBoolean("pinned"));
         check(Composer.read(c,AppRegistry.SETTINGS).getJSONObject(key).getInt("rpm")==700);
         try{AppRegistry.get(c,key,1);throw new AssertionError();}catch(java.io.IOException stale){}
         check(!c.files.containsKey(AppRegistry.filename(key,1)));
         for(int i=1;i<100;i++)AppRegistry.install(c,"",0,"x"+i,"",src,null);
         Composer.programs=0;
         check(AppRegistry.list(c).length()==100);
-        check(!AppRegistry.capabilities(c,false).toString().contains("open,call"));
+        check(AppRegistry.capabilities(c,false).length()==3);
+        check(AppRegistry.capabilities(c,false).toString().contains("serial"));
         String menu=AppRegistry.capabilities(c,true).toString();
         check(Composer.programs==0&&!menu.contains("handle(")&&!menu.contains("\"rpm\":700"));
         check(AppRegistry.get(c,key,2).getInt("version")==2&&Composer.programs==1);

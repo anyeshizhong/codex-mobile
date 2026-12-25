@@ -9,6 +9,12 @@ public class ProjectCheckSmoke {
         catch(IOException expected){}
     }
     public static void main(String[] args)throws Exception{
+        if(ExternalFiles.parts("").length!=0||ExternalFiles.parts("日志/boot.txt").length!=2)
+            throw new AssertionError("SAF relative path");
+        for(String path:new String[]{"/etc","..","a/../b","a/./b","a//b","a/","a\\b","a\nb","1/2/3/4/5/6/7/8/9/a/b/c/d/e/f/g/h"}){
+            try{ExternalFiles.parts(path);throw new AssertionError("unsafe SAF path");}
+            catch(IOException expected){}
+        }
         ReplyText reply=new ReplyText("## 结果\n- **正常**\n`abc`\n```python\n# **示例**\n```");
         if(!reply.text.toString().equals("结果\n• 正常\nabc\n# **示例**")||reply.ranges.size()!=4)
             throw new AssertionError("chat formatting");

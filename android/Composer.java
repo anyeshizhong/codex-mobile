@@ -168,7 +168,8 @@ final class Composer {
                     sharedRunning=shared&&"running".equals(q.optString("stage"));
                     steerButton.setVisibility(pending&&q.optBoolean("steerable")?View.VISIBLE:View.GONE);
                     sendButton.setText(pending?(sharedRunning?"断开工具":shared?"撤回":acknowledged?"停止":"取消"):failed.isEmpty()?"发送":"重试");
-                    note.setText(pending?q.optString("status","发送中…"):failed.isEmpty()?a.connectionLabel():failed);
+                    note.setText(pending?delivery(q.optString("status")):failed.isEmpty()?a.connectionLabel():"未完成 · "+failed);
+                    if(!pending&&failed.isEmpty()&&"desktop".equals(a.owner()))sendButton.setText("接手发送");
                     if(pending){
                         a.showPending(q);
                         a.displayState();
@@ -218,10 +219,14 @@ final class Composer {
         if(!waiting.isEmpty())return;
         failed="";failedText="";edit.setText("");picture="";attachedName="";attachedBody="";save();load();
     }
+    String delivery(String info){
+        if(!acknowledged)return "同步中 · 等待电脑确认";
+        return info.isEmpty()?"电脑已收到":"电脑已收到 · "+a.progress(info);
+    }
     void ack(JSONObject answer){
         acknowledged=true;shared=answer.optBoolean("shared");
         sharedRunning=shared&&"running".equals(answer.optString("state"));
-        sendButton.setText(sharedRunning?"断开工具":shared?"撤回":"停止");note.setText(a.progress(answer.optString("info")));
+        sendButton.setText(sharedRunning?"断开工具":shared?"撤回":"停止");note.setText(delivery(answer.optString("info")));
         steerButton.setVisibility(answer.optBoolean("steerable")?View.VISIBLE:View.GONE);
     }
     void steer(){
@@ -338,8 +343,11 @@ final class Composer {
     }
     void attachFile(File f,String content){
         if(!here()||edit==null||!edit.isEnabled()){a.toast("请先打开可输入的对话再附加文件");return;}
+        if(content.length()+edit.length()+f.getAbsolutePath().length()>7760){
+            a.toast("附件和消息过长，请缩短内容或长按文件发送原件");return;
+        }
         attachedName=f.getAbsolutePath();attachedBody=content;
-        fileChip.setText("📄 "+f.getName()+" ("+DeviceActions.formatSize(content.length())+")  ✕");
+        fileChip.setText("📄 "+f.getName()+" ("+DeviceActions.formatSize(content.getBytes(java.nio.charset.StandardCharsets.UTF_8).length)+")  ✕");
         fileChip.setVisibility(View.VISIBLE);
         a.toast("已附加文件，点发送即可提交");
     }
@@ -354,7 +362,7 @@ final class Composer {
     void camera(){
         if(!edit.isEnabled()&&!"camera".equals(a.devices.action()))return;
         if(a.checkSelfPermission("android.permission.CAMERA")!=PackageManager.PERMISSION_GRANTED){
-            a.requestPermissions(new String[]{"android.permission.CAMERA"},46);return;
+            a.explain("拍摄照片放进草稿，确认后才会发送。",new String[]{"android.permission.CAMERA"},46);return;
         }
         save();File file=Photo.file(a);file.delete();
         Intent i=new Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT,Photo.URI)
@@ -432,7 +440,7 @@ final class Composer {
 
         }
         final String targetTid=tid,text=rawText,pic=picture,path=attachedName,body=attachedBody;
-        sendButton.setEnabled(false);sendButton.setAlpha(0.6f);sendButton.setText("发送中…");
+        note.setText("待发送 · 正在保存");sendButton.setEnabled(false);sendButton.setAlpha(0.6f);sendButton.setText("发送中…");
         io.execute(()->{
             try{
                 final String mid;
@@ -483,7 +491,7 @@ final class Composer {
         }
         if(!edit.isEnabled()&&!"microphone".equals(a.devices.action()))return;
         if(a.checkSelfPermission("android.permission.RECORD_AUDIO")!=PackageManager.PERMISSION_GRANTED){
-            a.requestPermissions(new String[]{"android.permission.RECORD_AUDIO"},45);return;
+            a.explain("录制语音后可先试听，确认后交给配对电脑转写。",new String[]{"android.permission.RECORD_AUDIO"},45);return;
         }
         new AlertDialog.Builder(a).setTitle("录制语音").setMessage("最多 25 秒。录音后可试听，转写由电脑离线完成。")
             .setNegativeButton("取消",(d,i)->a.devices.fail("已取消录音")).setOnCancelListener(d->a.devices.fail("已取消录音"))

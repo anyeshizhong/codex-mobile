@@ -72,6 +72,8 @@ def _adb(*args):
         raise UsbError("找不到 adb.exe，请检查安装或设置 SUIXING_ADB") from None
     if p.returncode:
         error = p.stderr.decode("utf8", "replace").lower()
+        if "no devices" in error or "no device" in error:
+            raise UsbError("未检测到 USB 手机，请连接数据线并开启 USB 调试")
         if "more than one" in error:
             raise UsbError("检测到多台 USB 设备，请只连接目标手机或设置 SUIXING_SERIAL")
         if "unauthorized" in error:
@@ -87,6 +89,27 @@ def usb_serial():
     if not serial or serial == "unknown" or len(serial.split()) != 1:
         raise UsbError("未识别到 USB 手机，请检查调试授权")
     return serial
+
+
+def usb_profile(serial):
+    return "usb-" + hashlib.sha256(serial.encode()).hexdigest()[:12]
+
+
+def detect_paired_usb():
+    """Prefer the selected phone's existing pairing, without creating any keys."""
+    global PROFILE, SECRET, SERIAL
+    if PROFILE or not any((ROOT / "private").glob("phone-usb-*/link.dpapi")):
+        return False
+    try:
+        serial = usb_serial()
+    except (UsbError, subprocess.TimeoutExpired):
+        return False
+    profile = usb_profile(serial)
+    secret = phone_folder(profile) / "link.dpapi"
+    if not secret.is_file():
+        return False
+    PROFILE, SECRET, SERIAL = profile, secret, serial
+    return True
 
 
 def adb(*args, serial=None):
@@ -342,7 +365,11 @@ def connection(via, target):
             yield s
     finally:
         if port is not None:
-            adb("forward","--remove","tcp:"+str(port),serial=serial)
+            try:
+                adb("forward","--remove","tcp:"+str(port),serial=serial)
+            except (UsbError, subprocess.TimeoutExpired):
+                # Disconnecting the cable also removes adb's port forwarding.
+                pass
 
 
 def sync(via, target="", only=None, allow=False):

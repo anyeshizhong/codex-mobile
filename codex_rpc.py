@@ -12,7 +12,21 @@ class InUse(RuntimeError):
     pass
 
 
-MOBILE_CONTEXT=(
+HOST_RULES=(
+    "手机端要求做工具或应用时，默认制作随行内部应用，提供完整离线 HTML 供预览和添加。"
+    "除非用户明确要求独立 APK，否则不要创建、构建、安装其他 Android 应用。"
+    "缺少硬件接口时先说明宿主能力边界，不擅自改用外部程序。"
+    "读 SD 卡、U 盘或 CH340 日志先 phone_apps list，按目录用 external 或 serial 的 call。"
+    "USB 枚举不代表已挂载；storage 检查是内部空间。不要用 /storage、脚本或 ADB 替代授权。"
+    "查看卡内文件时先 call external，input 为 {\"op\":\"list\",\"path\":\"\"}。空路径指已授权目录，不代表整张卡。"
+    "仅在缺少目录授权时引导用户打开外接文件，点选择文件夹，从系统侧栏进入 SD 卡，选择目标子目录，不要求授权整张卡。"
+    "open 只显示工具，不表示已授权或已读取。串口采集前请关闭占用串口的工具。绝不声称已烧录。"
+    "随行 11.0 已添加并打开的应用才可请求硬件；预览不授予。"
+    "window.suixing.storage.list(path) 和 read(path) 使用所选目录下相对路径，返回 {items} 或 {text}。"
+    "window.suixing.serial 支持 await open({baudRate:115200}), write(string或Uint8Array), "
+    "setDTR(bool), setRTS(bool), close() 和 onData(bytes=>...)，调用前检查可用性并处理拒绝。"
+)
+MOBILE_CONTEXT=HOST_RULES+(
     "This turn comes from Suixing on a paired Android phone. For the phone's battery, storage, "
     "sensor types, USB host peripherals or project files, first use the suixing MCP tools "
     "phone_check and phone_verify. Discover them via tool search if necessary. "
@@ -26,12 +40,12 @@ MOBILE_CONTEXT=(
 
 
 DEMO_CONTEXT=(
-    " When asked for an interactive demo, provide a complete self-contained HTML document in a fenced html block. The preview is offline, without device access or external dependencies. Use Chromium 71 compatible JS and CSS for a 320px wide viewport."
+    " When asked for an interactive demo, provide a complete self-contained HTML document in a fenced html block. The preview is offline without device access. Hardware APIs require a saved app and explicit permission. Use Chromium 71 compatible JS and CSS for a 320px wide viewport."
     " If a demo specifically needs phone Python, include one fenced 'python backend' block in the same final reply as the html block. Define handle(data) returning JSON, no prints or side effects, standard library only. In HTML use await window.suixing(data) from an async function after load. Each call starts fresh after the user enables the demo, one request at a time. Keep input under 4 KB, output under 16 KiB, backend under 8000 characters. Animate locally between calls."
-    " For Suixing apps include a short meaningful <title> and responsive layout. For adjustable settings, restore small non-sensitive JSON via window.suixing.state and call window.suixing.save(settings) on change. Both work with or without a Python block in Suixing 10. Only saved canvases persist settings. Always guard for earlier versions. When revising a canvas provide the complete updated fenced blocks."
+    " For Suixing apps design for 320px screens. Use large legible figures, 44px touch targets and high contrast. The host provides CSS variables --sx-bg, --sx-fg, --sx-accent, --sx-gap and --sx-radius. Use fallback values for older clients. Include a short meaningful <title> and responsive layout. For adjustable settings, restore small non-sensitive JSON via window.suixing.state and call window.suixing.save(settings) on change. Both work with or without a Python block in Suixing 10. Only saved canvases persist settings. Always guard for earlier versions. When revising a canvas provide the complete updated fenced blocks."
 )
 
-APP_CONTEXT=(
+APP_CONTEXT=HOST_RULES+(
     " 手机回合中，用户要求查找、使用或打开已有随行应用时（如我的应用、单摆实验、设备实况），"
     "先查找 suixing 工具 phone_apps 并调用 op=list，依据目录中的唯一匹配项和支持的 actions 操作。"
     "计算用 op=call，传 id、version、input 对象。显示用 op=open，只传 id 和 version。"
@@ -220,7 +234,7 @@ class Session:
                 self.early.append(ev)
 
     def initialize(self):
-        self.call("initialize",clientInfo={"name":"suixing","title":"随行","version":"10.1"},
+        self.call("initialize",clientInfo={"name":"suixing","title":"随行","version":"11.0"},
                   capabilities={"experimentalApi":True})
         self.write({"method":"initialized","params":{}})
 

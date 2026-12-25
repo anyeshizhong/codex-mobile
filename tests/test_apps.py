@@ -14,6 +14,22 @@ from tests.test_bridge import fake_mail
 
 
 class AppTools(unittest.TestCase):
+    def test_hardware_only_permits_bounded_reads(self):
+        for app, payload in [("serial",{}),("serial",{"baudRate":115200}),
+                             ("external",{"op":"list"}),("external",{"op":"read","path":"数据/log.txt"})]:
+            args=dict(op="call",id=app,version=1,input=payload)
+            self.assertEqual(json.loads(phone_tools.app_details(args)),args)
+        for app, payload in [("serial",{"write":"PING"}),("serial",{"baudRate":True}),
+                             ("external",{"op":"write","path":"a"}),("external",{"op":"read"}),
+                             ("external",{"op":"read","path":"../secret"}),("external",{"op":"list","path":"/storage"})]:
+            with self.assertRaises(ValueError):
+                phone_tools.app_details(dict(op="call",id=app,version=1,input=payload))
+        self.assertIn("独立 APK",codex_rpc.MOBILE_CONTEXT)
+        self.assertIn("独立 APK",codex_rpc.APP_CONTEXT)
+        for context in (codex_rpc.MOBILE_CONTEXT, codex_rpc.APP_CONTEXT):
+            self.assertIn('{"op":"list","path":""}', context)
+            self.assertIn("不要求授权整张卡", context)
+
     def test_metadata_only_request(self):
         self.assertEqual(json.loads(phone_tools.app_details({"op":"list"})),{"op":"list"})
         self.assertNotIn("phone_apps",{x["name"] for x in phone_tools.NATIVE_TOOLS})

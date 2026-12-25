@@ -3,6 +3,8 @@ import gzip
 import json
 import os
 import select
+import subprocess
+from cryptography.exceptions import InvalidTag
 import sqlite3
 import struct
 import time
@@ -57,10 +59,12 @@ def watch(stack):
     return lambda:tuple(c.execute("PRAGMA data_version").fetchone()[0] for c in connections)
 
 
-def session(s,key,stop,allowed,report):
+def session(s,key,stop,allowed,report,on_connected=None):
     ch=Channel(s,key)
     first=ch.receive()
     known=first["versions"]
+    if on_connected:
+        on_connected(first)
     supports_focus=first.get('handoff')==1
     focus=None
     last_focus=0
@@ -182,8 +186,48 @@ def session(s,key,stop,allowed,report):
                 add(event.get("mail"))
 
 
+def automatic(key, target, stop, allowed, report):
+    # Keep the last authenticated USB peer's Wi-Fi address in memory only.
+    learned = ""
+    while not stop.is_set():
+        routes = [("usb", ""), ("wifi", learned), ("wifi", target["wifi"]), ("bt", target["bt"])]
+        connected = False
+        def online(hello):
+            nonlocal learned, connected
+            connected = True
+            if mode == "usb" and isinstance(hello.get("wifi"), str):
+                learned = hello["wifi"]
+        for mode, address in dict.fromkeys(routes):
+            if stop.is_set():
+                return
+            if mode != "usb" and not address:
+                continue
+            label = {"usb":"USB", "wifi":"Wi-Fi", "bt":"蓝牙"}[mode]
+            report("正在连接 · " + label)
+            try:
+                with sync.connection(mode,address) as sock:
+                    if stop.is_set():
+                        return
+                    sock.settimeout(10)
+                    session(sock,key,stop,allowed,lambda msg:report(label+" · "+msg),online)
+            except (InvalidTag, ValueError) as error:
+                if connected:
+                    raise
+                if isinstance(error, InvalidTag):
+                    report(label+" 配对不匹配")
+            except (OSError, RuntimeError, sqlite3.Error, subprocess.TimeoutExpired):
+                pass
+            if connected:
+                break
+        if not stop.is_set():
+            report("连接已断开，正在重连" if connected else "等待手机 · 请检查连接和调试授权")
+            stop.wait(0.5 if connected else 3)
+
+
 def monitor(via,target,stop,allowed,report):
     key=sync.read_key()
+    if via=="auto":
+        return automatic(key,target,stop,allowed,report)
     while not stop.is_set():
         try:
             with sync.connection(via,target) as s:

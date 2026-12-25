@@ -77,7 +77,12 @@ final class Exchange {
             String[] names=new String[items.length()];
             for(int i=0;i<names.length;i++)names[i]=items.optString(i);
             new AlertDialog.Builder(a).setTitle(packet.optBoolean("more")?"取到工作区 · 前 200 项":"取到手机工作区")
-                .setItems(names,(d,i)->start("get",names[i],null)).setNegativeButton("取消",null).show();
+                .setItems(names,(d,i)->{
+                    if(new File(PhoneRuntime.project(a),names[i]).exists()){
+                        a.toast("工作区已有同名文件，请先在电脑上改名");return;
+                    }
+                    start("get",names[i],null);
+                }).setNegativeButton("取消",null).show();
             return;
         }
         if(!name.equals(packet.optString("name"))){end("文件名不符");return;}

@@ -1,0 +1,60 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>外接文件</title>
+<style>
+body{margin:0;background:#f3f6f5;color:#152f31}
+main{max-width:650px;margin:auto;padding:16px}
+header{background:#103e39;padding:18px;border-radius:18px;color:#fff}
+small{font-size:13px;color:#ade5d1}h2{font-size:20px;line-height:1.4;margin:8px 0}
+button{border:0;background:#fff;color:#086451;padding:8px 12px;font-size:15px;font-weight:600}
+button:active{background:#d4f5e7}button:disabled{opacity:.45}
+header button{margin:10px 5px 0 0;background:#bcf0df;color:#08443b}
+#forget{background:transparent;color:#d6f7eb}
+nav{display:flex;align-items:center;margin-top:14px}
+nav b{flex:1;margin:0 10px;font-size:14px;min-width:0;overflow-wrap:anywhere}
+#note{margin:12px 0;color:#47635f;font-size:14px}
+#rows button{display:flex;width:100%;align-items:center;margin-bottom:7px;text-align:left;color:#182f2d}
+i{flex:none;font-style:normal;background:#e2f4ed;color:#116450;font-size:13px;border-radius:9px;padding:8px;margin-right:12px}
+span{min-width:0;flex:1;word-break:break-all}em{display:block;font:12px/1.6 sans-serif;color:#536c69}
+pre{margin:0;background:white;border-radius:14px;padding:14px;font:14px/1.7 monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+</style>
+<main>
+<header><small>SD 卡 / U 盘　·　只读</small><h2>浏览已授权的文件夹</h2>
+<button id="pick">选择文件夹</button><button id="forget">取消授权</button></header>
+<nav><button id="up">上级</button><b id="path">所选目录</b><button id="again">刷新</button></nav>
+<div id="note" role="status"></div><div id="rows"></div>
+</main>
+<script>
+const api=window.suixing.storage,$=id=>document.getElementById(id);
+let path='',file=false,busy=false;
+async function show(target,read,op){
+ if(busy)return;
+ busy=true;$('note').textContent='正在读取…';$('rows').textContent='';
+ try{
+  if(op==='pick'){await api.pickDirectory();target='';read=false}
+  if(op==='forget'){
+   await api.forget();path='';file=false;$('path').textContent='所选目录';
+   $('note').textContent='已取消随行的目录授权。';return;
+  }
+  const result=read?await api.read(target):await api.list(target);
+  path=target;file=read;$('path').textContent=path||'所选目录';
+  if(read){
+   $('note').textContent=result.truncated?'仅显示前 8 KiB · UTF-8':'UTF-8 文本预览';
+   const pre=document.createElement('pre');pre.textContent=result.text||'空文件';$('rows').appendChild(pre);return;
+  }
+  $('note').textContent=(result.volumeReadOnly?'存储卷只读 · ':'')+(result.truncated?'仅显示前 '+result.items.length+' 项':result.items.length+' 项');
+  result.items.sort((a,b)=>Number(b.dir)-Number(a.dir)||a.name.localeCompare(b.name)).forEach(item=>{
+   const row=document.createElement('button'),icon=document.createElement('i'),label=document.createElement('span'),sub=document.createElement('em');
+   icon.textContent=item.dir?'目录':'文件';label.textContent=item.name;
+   sub.textContent=item.dir?'打开文件夹':(item.size>=0?item.size+' B · ':'')+'文本预览';
+   label.appendChild(sub);row.appendChild(icon);row.appendChild(label);
+   row.onclick=()=>show((path?path+'/':'')+item.name,!item.dir);$('rows').appendChild(row);
+  });
+ }catch(e){
+  $('note').textContent=e.message+'。在系统选择器侧栏找到外接存储，若根目录不可选，请选子文件夹。';
+ }finally{busy=false;$('up').disabled=!path}
+}
+$('pick').onclick=()=>show('',false,'pick');
+$('forget').onclick=()=>show('',false,'forget');
+$('again').onclick=()=>show(path,file);
+$('up').onclick=()=>show(path.split('/').slice(0,-1).join('/'),false);
+show('',false);
+</script></html>

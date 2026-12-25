@@ -102,7 +102,7 @@ final class Outbox {
                 if(body.isEmpty())body=q.has("audio")?"语音":"照片";
                 JSONObject h=unique.remove(id);
                 if(h==null)h=new JSONObject().put("id",id).put("title",body.substring(0,Math.min(36,body.length()))).put("project","AI_projects");
-                String flag=pending?q.optString("status","发送中"):q.has("error")?"未发送":"草稿";
+                String flag=pending?(q.optBoolean("ack")?"电脑已收到":"同步中"):q.has("error")?"未发送":"草稿";
                 h.put("preview",body.substring(0,Math.min(90,body.length()))).put("flag",flag)
                  .put("time",q.optLong("time",new File(c.getFilesDir(),file).lastModified()));
                 local.add(h);

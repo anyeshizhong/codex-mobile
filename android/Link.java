@@ -197,7 +197,13 @@ class Link {
                 }
                 JSONArray probes=Outbox.probes(ctx);
                 for(int i=0;i<probes.length();i++)announced.add(probes.getJSONObject(i).getString("id"));
-                emit(new JSONObject().put("versions",store.versions()).put("mailbox",probes).put("handoff",1));
+                JSONObject hello=new JSONObject().put("versions",store.versions()).put("mailbox",probes).put("handoff",1);
+                if("USB".equals(via))try{
+                    android.net.wifi.WifiManager wifi=(android.net.wifi.WifiManager)ctx.getSystemService(Context.WIFI_SERVICE);
+                    int ip=wifi.getConnectionInfo().getIpAddress();
+                    if(ip!=0)hello.put("wifi",android.text.format.Formatter.formatIpAddress(ip));
+                }catch(Exception ignored){}
+                emit(hello);
 
                 for(String k:Pair.prefs(ctx).getAll().keySet())if(k.startsWith("cancel-"))
                     emit(new JSONObject().put("cancelWait",k.substring(7)));

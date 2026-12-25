@@ -5,7 +5,7 @@ import java.io.IOException;
 import java.util.UUID;
 import org.json.*;
 
-/** Route only a live phone-originated turn. The peer supplies no code or file paths. */
+/** Route only a live phone-originated turn. Only relative paths below the selected SAF tree are accepted. */
 final class PhoneApps {
     final DeviceActions owner;
     final Main a;
@@ -16,7 +16,9 @@ final class PhoneApps {
     int version;
     JSONObject data,state;
     WebPolicy.Preview demo;
-    boolean builtin;
+    boolean builtin,hardware;
+    int deviceId,captureEpoch;
+    String tree="";
     PhoneApps(DeviceActions owner,JSONObject request,String tid){
         this.owner=owner;this.request=request;this.tid=tid;
         a=owner.a;ui=a.ui;
@@ -54,14 +56,30 @@ final class PhoneApps {
             if((!call&&!"open".equals(op))||d.length()!=(call?4:3))throw new IOException("应用参数错误");
             id=d.getString("id");version=d.getInt("version");
             if(version<1||version>1000000)throw new IOException("应用版本无效");
-            if(call&&!PhoneRuntime.full(a))throw new IOException("兼容版不支持 Python 计算");
+            hardware="external".equals(id)||"serial".equals(id);
+            if(call&&!hardware&&!PhoneRuntime.full(a))throw new IOException("兼容版不支持 Python 计算");
             if(call){
                 data=d.getJSONObject("input");
                 if(data.toString().getBytes("UTF-8").length>4096)throw new IOException("应用输入过长");
             }
-            builtin="pendulum".equals(id)||"meter".equals(id);
+            builtin=hardware||"pendulum".equals(id)||"meter".equals(id);
             if(builtin&&version!=1)throw new IOException("内置应用版本不匹配");
-            if("meter".equals(id)){
+            if(hardware){
+                boolean serial="serial".equals(id);
+                title=serial?"串口助手":"外接文件";
+                if(call&&serial){
+                    if(data.length()!=(data.has("baudRate")?1:0))throw new IOException("仅支持读取串口");
+                    SerialLink.baud(data);
+                }else if(call){
+                    if(data.length()!=(data.has("path")?2:1)||(data.has("path")&&!(data.get("path") instanceof String)))
+                        throw new IOException("目录参数错误");
+                    String action=data.getString("op");
+                    if(!"list".equals(action)&&!"read".equals(action))throw new IOException("只支持列目录和读取文件");
+                    ExternalFiles.parts(data.optString("path"));
+                    tree=ExternalFiles.tree(a);
+                    if(tree.isEmpty())throw new IOException("DENIED · 请先打开外接文件并选择目录");
+                }
+            }else if("meter".equals(id)){
                 if(call)throw new IOException("设备实况只支持在手机上显示");
                 title="设备实况";
             }else if("pendulum".equals(id)){
@@ -81,7 +99,8 @@ final class PhoneApps {
                 if(!demo.python.isEmpty()&&!PhoneRun.valid(new JSONObject().put("language","python")
                     .put("code",demo.python.replace("\r\n","\n"))))throw new IOException("应用代码格式无效");
             }
-            if(!call)state=Composer.read(a,AppRegistry.SETTINGS).optJSONObject(id);
+            if(demo!=null&&!demo.python.isEmpty()&&!PhoneRuntime.full(a))throw new IOException("此应用需要完整版");
+            if(!call&&!hardware)state=Composer.read(a,AppRegistry.SETTINGS).optJSONObject(id);
             a.runOnUiThread(this::authorize);
         }catch(Exception e){error(e.getClass()==IOException.class?e.getMessage():"应用请求无效");}
     }
@@ -91,6 +110,29 @@ final class PhoneApps {
             error("请先关闭当前应用或等待页面就绪");return;
         }
         boolean call="call".equals(op);
+        if(hardware&&call){
+            if(ui==null||ui.full||!ui.ready){error("请在原对话中关闭工具后再读取");return;}
+            boolean serial="serial".equals(id);
+            String question=serial?"读取 CH340 最多 3 秒、4096 字节。打开串口可能使开发板重启。":
+                ("list".equals(data.optString("op"))?"列出已授权目录的文件名和大小。":"读取已授权文件前 8 KiB 的文本。");
+            owner.consent=new AlertDialog.Builder(a).setTitle("允许「"+title+"」回传数据？")
+                .setMessage(question+"\n结果会发给当前模型。\n"+data)
+                .setNegativeButton("拒绝",(d,w)->error("已拒绝读取")).setOnCancelListener(d->error("已取消读取"))
+                .setPositiveButton("仅读取一次",(d,w)->{
+                    if(!here()||ui.full){error("当前请求已失效");return;}
+                    if(!serial){captureEpoch=a.pauseEpoch;execute();return;}
+                    try{
+                        android.hardware.usb.UsbDevice device=SerialLink.find(a);
+                        deviceId=device.getDeviceId();
+                        ui.hardware.permission(device,ok->{
+                            if(!ok){error("未授权 CH340");return;}
+                            captureEpoch=a.pauseEpoch;execute();
+                        });
+                    }catch(Exception e){error(Hardware.message(e));}
+                }).show();
+            owner.consent.getButton(-1).setFilterTouchesWhenObscured(true);
+            return;
+        }
         if((builtin&&(!call||PhoneChecks.enabled(a)))||(!builtin&&demo.python.isEmpty())||ChatAccess.phone(tid)){
             execute();return;
         }
@@ -121,9 +163,21 @@ final class PhoneApps {
                 if("open".equals(op)){
                     a.runOnUiThread(()->{
                         if(!here()||ui.full){error("手机当前页面已切换");return;}
-                        if("meter".equals(id))ui.shelf.monitor();
+                        if(hardware){
+                            try{ui.shelf.hardware(id);}catch(IOException e){error("工具加载失败");return;}
+                        }else if("meter".equals(id))ui.shelf.monitor();
                         else ui.shelf.showRemote(id,title,demo,state);
                         finish("已请求在手机显示「"+title+"」，没有读取页面或传感器数据");
+                    });
+                    return;
+                }
+                if(hardware){
+                    if(!here()||ui.full||a.pauseEpoch!=captureEpoch)throw new IOException("页面已切换，请重新确认");
+                    JSONObject result="serial".equals(id)?SerialLink.capture(this,deviceId,SerialLink.baud(data)):
+                        ExternalFiles.query(a,tree,data.getString("op"),data.optString("path"));
+                    a.runOnUiThread(()->{
+                        if(here()&&!ui.full&&a.pauseEpoch==captureEpoch)finish(result.toString());
+                        else error("页面已切换，未发送结果");
                     });
                     return;
                 }
@@ -137,6 +191,7 @@ final class PhoneApps {
             }catch(Exception e){error(e.getClass()==IOException.class?e.getMessage():"应用运行失败");}
         };
         if("open".equals(op))Composer.io.execute(job);
+        else if(hardware)Hardware.FILE_IO.execute(job);
         else if(!JobSlot.offer(request,job))error("手机计算繁忙，请稍后重试");
     }
     void finish(String result){

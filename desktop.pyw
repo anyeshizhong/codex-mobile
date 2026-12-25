@@ -22,6 +22,9 @@ import live
 import mirror
 from cryptography.exceptions import InvalidTag
 
+if "--detect-usb" in sys.argv and sync.detect_paired_usb():
+    sys.argv.append("--auto-once")
+
 SETTINGS = sync.SECRET.parent / "settings.json"
 TITLE="随行 · Codex 同步"
 RUN=r"Software\Microsoft\Windows\CurrentVersion\Run"
@@ -51,11 +54,11 @@ class Desktop:
         root.resizable(False, False)
         root.option_add("*Font", ("Microsoft YaHei UI", 10))
         cfg = self._load_settings()
-        default_via = "bt" if sync.SECRET.exists() else "usb"
+        default_via = "auto"
         # A wired test session should not overwrite the saved Bluetooth choice.
         self.preferred = cfg.get("via", default_via)
-        self.wired_once = "--usb-once" in sys.argv
-        self.via = tk.StringVar(value="usb" if self.wired_once else self.preferred)
+        self.wired_once = "--usb-once" in sys.argv or "--auto-once" in sys.argv
+        self.via = tk.StringVar(value="auto" if "--auto-once" in sys.argv else "usb" if self.wired_once else self.preferred)
         self.allow = tk.BooleanVar(value=cfg.get("allow", sync.SECRET.exists()))
         self.enabled=threading.Event()
         self.stop=threading.Event()
@@ -69,7 +72,7 @@ class Desktop:
         self._autostart = sync.SECRET.exists() and "--offline" not in sys.argv
         h = tk.Frame(root,bg="#103d3c",padx=22,pady=16)
         h.pack(fill="x")
-        tk.Label(h,text="随行   /   Codex   10.1",bg="#103d3c",fg="white",
+        tk.Label(h,text="随行   /   Codex   11.0",bg="#103d3c",fg="white",
                  font=("Microsoft YaHei UI",16,"bold")).pack(anchor="w")
         tk.Label(h,text="电脑 ⇄ "+(sync.PROFILE or "Android 手机")+"     ·     双向加密同步",bg="#103d3c",fg="#93eed0").pack(anchor="w")
         f = tk.Frame(root,bg="#f2f6f5",padx=22,pady=16)
@@ -79,7 +82,7 @@ class Desktop:
         self.update_pair()
         modes = tk.Frame(f,bg="#f2f6f5")
         modes.pack(fill="x",pady=(14,7))
-        for title,mode in [("USB","usb"),("蓝牙","bt"),("Wi-Fi","wifi")]:
+        for title,mode in [("自动","auto"),("USB","usb"),("蓝牙","bt"),("Wi-Fi","wifi")]:
             tk.Radiobutton(modes,text=title,value=mode,variable=self.via,command=self.change,
                            bg="#f2f6f5",activebackground="#f2f6f5",fg="#103d3c").pack(side="left",padx=8)
         self.params = tk.Frame(f,bg="#f2f6f5")
@@ -186,7 +189,9 @@ class Desktop:
         for w in self.params.winfo_children():
             w.destroy()
         mode=self.via.get()
-        if mode=="usb":
+        if mode=="auto":
+            self.tip.config(text="先用 USB，断开时尝试手机提供的 Wi-Fi 地址和已选蓝牙。\n已连通时保持当前连接。")
+        elif mode=="usb":
             self.tip.config(text="数据线连接手机，解锁并打开「随行 · Codex」。\n建立实时连接后，手机可以发起对话。")
         elif mode=="bt":
             combo = ttk.Combobox(self.params,textvariable=self.bt,values=list(self.devices),width=33)
@@ -256,6 +261,8 @@ class Desktop:
         self.busy=True
         mode=self.via.get()
         target=self.ip.get() if mode=="wifi" else self.devices.get(self.bt.get(),sync.bluetooth_address(self.bt.get()))
+        if mode=="auto":
+            target={"wifi":self.ip.get().strip(),"bt":target}
         self.go.config(state="disabled" if pair else "normal",text="断开实时连接")
         self.pairbtn.config(state="disabled")
         self.state.config(text="配对中…" if pair else "正在连接手机并检查更新…")
@@ -266,7 +273,7 @@ class Desktop:
                     result="配对成功，保持随行打开，点击「建立实时连接」。"
                 else:
                     live.monitor(mode,target,stop,self.enabled.is_set,
-                                 lambda s:self.jobs.put((ticket,True,mode.upper()+" · "+s,False)))
+                                 lambda s:self.jobs.put((ticket,True,s if mode=="auto" else mode.upper()+" · "+s,False)))
                     return
                 self.jobs.put((ticket,True,result,True))
             except InvalidTag:

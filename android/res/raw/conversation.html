@@ -9,7 +9,7 @@ body{margin:0;background:#f3f6f5;color:#152f31;font:16px/1.62 sans-serif;overflo
 main{max-width:720px;margin:auto;padding:2px 0 10px}
 button,summary{font:600 13px/1.4 sans-serif;color:#006955;border:0;background:transparent;padding:9px 8px;cursor:pointer}
 button:active,summary:active{background:#c3eadc}
-button{border-radius:10px}
+button{border-radius:10px;min-width:44px;min-height:44px}summary{min-height:44px;line-height:26px}
 .row{text-align:left;display:block;background:white;border-radius:16px;padding:14px 16px;width:100%;margin:0 0 9px;color:inherit}
 .head{display:flex;align-items:center;justify-content:space-between;color:#637776;font:12px/1.4 sans-serif}
 .tag{color:#09634f;font-size:12px;max-width:70%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-weight:600}
@@ -64,19 +64,30 @@ body.expanded{overflow:hidden}
 .orbit{height:68px;width:68px;border:1px solid #74bcaa;border-radius:50%;position:relative;flex-shrink:0}
 .orbit:before,.orbit:after{content:'';position:absolute;left:17px;top:17px;width:32px;height:32px;border:1px solid #74bcaa;border-radius:50%}
 .orbit:after{width:14px;height:14px;left:34px;top:18px;background:#ffdb8b;border:0}
-.tiles,.saved{display:flex;align-items:stretch;margin-top:10px}
-.tile,.saved{border-radius:15px;background:white}
-.tile{padding:16px 13px;flex:1;text-align:left;color:#193c39}
-.tile+.tile{margin-left:10px}
+#createTool{display:flex;flex-direction:column;width:100%;background:#006955;color:white;border-radius:16px;padding:16px;text-align:left;margin-top:9px}
+#createTool b{font-size:18px}#createTool small{font:14px/1.6 sans-serif;margin-top:4px;color:#dbf7ec}
+.tiles,#savedList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-gap:10px;margin-top:10px}
+.tile,.saved{border-radius:15px;background:white;min-width:0}
+.tile{padding:16px 13px;text-align:left;color:#193c39}
+.tile:only-child,.tile[hidden]+.tile{grid-column:1/-1}
 .tile .icon{display:block;color:#007563;font:25px/1.3 sans-serif;margin-bottom:9px}
-.saved button:first-child{flex:1;color:#173632;text-align:left;padding:15px;min-width:0}
-.saved button:last-child{padding:14px;color:#677d78}
-#findApp{border:none;background:white;padding:12px;width:100%;border-radius:12px;font-size:15px;margin-bottom:2px}
-#savedList .appIcon{background:#e0f4eb;color:#09634f;border-radius:13px;min-width:43px;text-align:center;font:600 19px/43px sans-serif;margin-right:12px}
-#savedList .saved button:first-child{display:flex;align-items:center;padding:13px}
-.appInfo{min-width:0}
+#findApp{border:none;background:white;padding:12px;width:100%;border-radius:12px;font-size:16px;margin:0}
+.saved{display:grid;grid-template-columns:1fr 1fr;overflow:hidden}
+.saved button:first-child{grid-column:1/-1;color:#173632;text-align:left;padding:14px 12px 7px;min-width:0}
+.saved button+button{font-size:13px;padding:5px 2px;color:#395f58}
+.saved button[aria-pressed=true]{color:#006955;background:#e0f4eb}
+.saved button:disabled{color:#657976}
+#savedList .appIcon{display:block;width:40px;text-align:center;border-radius:13px;font:600 21px/40px sans-serif;margin-bottom:9px}
+.appInfo{display:block;min-width:0}
 .appInfo b,.appInfo small{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-#savedList p{font-size:14px;line-height:1.8;color:#59746f;padding:16px;border:1px dashed #bdd3cb;border-radius:14px}
+#savedList p{grid-column:1/-1;font-size:14px;line-height:1.7;color:#526963;padding:13px;margin:0;border:1px dashed #bdd3cb;border-radius:14px}
+#tabs{display:flex;position:fixed;bottom:0;left:0;right:0;padding:8px 16px;background:#f3f6f5}
+#tabs button{flex:1;background:white;font-size:14px;border-radius:14px}
+#tabs #apps{background:#dcf4eb;margin-left:6px}
+#library.home .wrap{padding-bottom:80px}
+#library.home header .close,.demo:not(.large) .desk{display:none}
+.desk{color:#09634f}.desk[aria-pressed=true]{color:white;background:#006955}
+@media(min-width:560px){#savedList{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .demo .head>span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;flex:1}
 .demo .head>div{flex-shrink:0}
 .demo.large,#meter{z-index:6;background:#fff;position:fixed;top:0;left:0;right:0;bottom:0;margin:0;border-radius:0}
@@ -102,18 +113,24 @@ body.expanded{overflow:hidden}
 </style>
 <section id="library" hidden><div class="wrap">
 <header class="handle"><h2>我的应用</h2><button class="close" aria-label="关闭应用中心">×</button></header>
-<div class="kicker">内置应用</div>
-<button class="hero" id="sensors"><span><b>设备实况</b><small>倾斜手机，查看 USB 外设</small></span><span class="orbit"></span></button>
-<div class="tiles">
-<button class="tile" id="sample"><span class="icon">◴</span><b>单摆实验</b><small>调节摆长与周期</small></button>
-<button class="tile" id="lens"><span class="icon">◎</span><b>相机</b><small>拍照到草稿</small></button>
-</div>
+<button id="createTool"><b>＋ 创建应用</b><small>描述想法，让 Codex 帮你做</small></button>
 <div class="kicker" id="appCount">已添加</div>
 <input hidden id="findApp" type="search" placeholder="搜索名称或用途" aria-label="搜索应用">
 <div id="savedList"></div>
+<div class="kicker">随行内置</div>
+<div class="tiles" style="margin-bottom:10px">
+<button class="tile" id="external"><span class="icon">▤</span><b>外接文件</b><small>SD 卡 · U 盘</small></button>
+<button class="tile" id="serial"><span class="icon">⇄</span><b>串口助手</b><small>CH340 · HEX</small></button>
+</div>
+<button class="hero" id="sensors"><span><b>设备实况</b><small>倾斜手机，查看 USB 外设</small></span><span class="orbit"></span></button>
+<div class="tiles">
+<button class="tile" id="sample"><span class="icon">◴</span><b>单摆实验</b><small>离线 · 调节摆长</small></button>
+<button class="tile" id="lens"><span class="icon">◎</span><b>相机</b><small>需相机权限</small></button>
+</div>
+<nav id="tabs" hidden><button id="chats">对话</button><button id="apps" aria-current="page">应用</button></nav>
 </div></section>
 <div id="stage"></div>
-<section id="meter" hidden><header class="handle"><b style="color:#174740">设备实况</b><button class="close" aria-label="关闭设备实况">×</button></header>
+<section id="meter" hidden><header class="handle"><b style="color:#174740">设备实况</b><button class="desk">常亮</button><button class="close" aria-label="关闭设备实况">×</button></header>
 <div class="instrument"><h3>倾斜手机，观察圆点移动</h3>
 <div id="dial"><div class="ring"></div><div id="ball"></div></div><div id="values">正在读取加速度…</div>
 <div id="usbBox"><h3>USB 外设</h3><div id="usbList">正在检查…</div><small>只查看手机通过转接线连接的设备</small></div><p id="ram"></p></div></section>
@@ -123,6 +140,7 @@ body.expanded{overflow:hidden}
 (function(){
 'use strict';
 const historyBox=document.querySelector('#history'),live=document.querySelector('#live'),latest=document.querySelector('#latest');
+let runtime=true;
 let port,rev=0,active=null,home=false,loaded=false,photo='',lastFields=[],fresh=false,pinned=true;
 function el(parent,tag,text,cls){
  const node=document.createElement(tag);
@@ -191,7 +209,10 @@ function markdown(box,m,auto){
   const part=index++,isDemo=m.page===part,hasBackend=m.backend>=0;
   if(isDemo)preview(box,m.i,block[2],hasBackend,auto&&!hasBackend);
   let parent=box;
-  if(isDemo||m.backend===part){
+  const lines=block[2].trimEnd().split('\n').length;
+  if(!isDemo&&m.backend!==part&&(lines>12||block[2].length>700)){
+   parent=el(box,'details');el(parent,'summary',(block[1].trim().slice(0,18)||'代码')+' · '+lines+' 行 · 展开');
+  }else if(isDemo||m.backend===part){
    parent=el(box,'details');el(parent,'summary',isDemo?'查看网页代码':'查看 Python 计算代码');
   }
   const card=el(parent,'div',null,'block'),head=el(card,'div',null,'head');
@@ -227,8 +248,8 @@ function message(holder,m,auto){
   const info=el(row,'details');el(info,'summary','查看手机检查');el(info,'div',m.checks);
  }
 }
-// A frame receives only a JSON calculator. No access to the top-level port.
-function bootstrap(settings,backend){
+// The parent authenticates the frame and supplies the session, never a native JS object.
+function bootstrap(settings,backend,hardware){
  let seq=0,waiting;
  function failed(){parent.postMessage({type:'renderError'},'*')}
  window.addEventListener('error',failed);
@@ -244,6 +265,43 @@ function bootstrap(settings,backend){
    parent.postMessage({type:'calculate',request:id,input:input},'*');
   });
  };
+ if(hardware){
+  let pending=null,rx=null,lost=null;
+  function invoke(method,args){
+   return new Promise(function(resolve,reject){
+    if(pending){reject(new Error('BUSY · 请等待前一操作完成'));return}
+    const request=++seq;
+    parent.postMessage({type:'hardware',method:method,args:args||{},request:request},'*');
+    pending={id:request,resolve:resolve,reject:reject};
+   });
+  }
+  window.suixing.storage={
+   pickDirectory:function(){return invoke('pick')},forget:function(){return invoke('forget')},
+   list:function(path){return invoke('list',{path:path||''})},
+   read:function(path){return invoke('read',{path:path})}
+  };
+  window.suixing.serial={
+   open:function(options){return invoke('open',options)},
+   close:function(){return invoke('close')},
+   setDTR:function(value){return invoke('setDTR',{value:value})},
+   setRTS:function(value){return invoke('setRTS',{value:value})},
+   onData:function(fn){rx=fn},onDisconnect:function(fn){lost=fn},
+   write:function(value){
+    const bytes=typeof value==='string'?new TextEncoder().encode(value):value;
+    if(!(bytes instanceof Uint8Array)||!bytes.length||bytes.length>4096)return Promise.reject(new Error('请发送 1–4096 字节'));
+    return invoke('write',{base64:btoa(String.fromCharCode.apply(null,bytes))});
+   }
+  };
+  window.addEventListener('message',function(e){
+   const msg=e.data;
+   if(e.source!==parent||!msg||msg.kind!=='hardware')return;
+   if(msg.bytes){if(rx)rx(Uint8Array.from(atob(msg.bytes),function(c){return c.charCodeAt(0)}));return}
+   if(msg.lost){if(lost)lost(msg.lost);return}
+   if(!pending||pending.id!==msg.request)return;
+   const p=pending;pending=null;
+   if(msg.error)p.reject(new Error(msg.error));else p.resolve(msg.value);
+  });
+ }
  window.suixing.state=JSON.parse(decodeURIComponent(settings));
  window.suixing.save=function(obj){
   if(!obj||Array.isArray(obj)||typeof obj!=='object')return;
@@ -300,26 +358,45 @@ function back(){
  page.querySelector('.close').onclick=back;
  dragClose(page.querySelector('.handle'),back);
 });
+byId('external').onclick=function(){send('external')};
+byId('serial').onclick=function(){send('serial')};
 byId('sensors').onclick=function(){send('meter')};
 byId('sample').onclick=function(){send('start',{i:-2})};
 byId('lens').onclick=function(){send('camera')};
+byId('chats').onclick=back;
+byId('apps').onclick=function(){library.scrollTop=0};
+byId('createTool').onclick=function(){send('create')};
+function toggleDesk(){send('desk',{on:this.getAttribute('aria-pressed')!=='true'})}
+meter.querySelector('.desk').onclick=toggleDesk;
 function shelf(m){
+ runtime=m.runtime!==false;
+ library.classList.toggle('home',!!m.home);
+ byId('tabs').hidden=!m.home;
+ byId('sample').hidden=!runtime;
+ byId('appCount').hidden=!m.items.length;
  stop(false);stage.textContent='';meter.hidden=true;library.hidden=false;
  const saved=byId('savedList');saved.textContent='';
  const search=byId('findApp');
- search.hidden=m.items.length<5;search.value='';
+ search.hidden=m.items.length<2;search.value='';library.scrollTop=0;
  byId('appCount').textContent='已添加 · '+m.items.length;
- if(!m.items.length)el(saved,'p','在对话中点「添加应用」，以后可以直接打开，也可以让 Codex 帮你调用。');
- m.items.slice().reverse().forEach(function(item){
+ saved.hidden=!m.items.length;
+ m.items.slice().reverse().sort(function(a,b){
+  return Number(!!b.pinned)-Number(!!a.pinned)||(b.recent||0)-(a.recent||0);
+ }).forEach(function(item){
   const row=el(saved,'div',null,'saved');
   const open=button(row,'',function(){send('entry',{key:item.key})});
-  el(open,'span',Array.from(item.title)[0]||'◇','appIcon');
+  const index=Array.from(item.key).reduce(function(n,c){return (n*31+c.charCodeAt(0))%997},0)%5;
+  const icon=el(open,'span',['◈','◒','△','◉','◆'][index],'appIcon');
+  icon.style.background=['#e0f4eb','#e7edff','#ffebd1','#f1e9fb','#dceff4'][index];
+  icon.style.color=['#09634f','#375ca1','#934a0e','#754597','#126077'][index];
+  open.disabled=item.python&&!runtime;
   const info=el(open,'span',null,'appInfo');
   el(info,'b',item.title);
-  const kind=item.python&&item.description?'可调用':'可打开';
+  const kind=open.disabled?'需完整版':item.python?(item.description?'可调用 · Python':'Python'):'离线可用';
   el(info,'small','v'+(item.version||1)+' · '+kind+(item.description?' · '+item.description:''));
   row.dataset.query=(item.title+' '+(item.description||'')).toLowerCase();
-  button(row,'管理',function(){send('entry',{key:item.key,manage:true})});
+  button(row,item.pinned?'已置顶':'置顶',function(){send('favorite',{key:item.key})}).setAttribute('aria-pressed',String(!!item.pinned));
+  button(row,'管理' ,function(){send('entry',{key:item.key,manage:true})});
  });
  const empty=el(saved,'p','没有匹配的应用');empty.hidden=true;
  search.oninput=function(){
@@ -356,7 +433,12 @@ function mount(d,html,session,large,state){
  frame.referrerPolicy='no-referrer';
  const settings=encodeURIComponent(JSON.stringify(d.state)).replace(/'/g,'%27');
  const documentText='<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">'+
-  '<script>('+bootstrap.toString()+')('+JSON.stringify(settings)+','+Boolean(d.backend)+')<\/script>'+html;
+  '<style>:root{--sx-bg:#f4f7f6;--sx-fg:#153432;--sx-accent:#006955;--sx-gap:12px;--sx-radius:14px}'+
+  '@media(prefers-color-scheme:dark){:root{--sx-bg:#102625;--sx-fg:#eef9f6;--sx-accent:#81e2c2}}'+
+  '*{box-sizing:border-box}body{font:16px/1.55 sans-serif;overflow-wrap:break-word;word-break:break-word}'+
+  'button,input,select,textarea{font:inherit;max-width:100%}button,select,input:not([type=checkbox]):not([type=radio]){min-height:44px}'+
+  'button{min-width:44px;border-radius:var(--sx-radius)}pre{white-space:pre;overflow:auto;max-width:100%}img,video{max-width:100%}</style>'+
+  '<script>('+bootstrap.toString()+')('+JSON.stringify(settings)+','+Boolean(d.backend)+','+(d.i<=-4)+')<\/script>'+html;
  d.notice.hidden=true;d.box.appendChild(frame);
  if(large)expand(d);
  // Android may still be hiding the keyboard or sizing the full-screen sheet.
@@ -382,6 +464,8 @@ function preview(p,i,html,backend,auto,title){
   stop(true);
   if(backend)send('start',{i:i});else mount(d,html,0,true);
  },'start');
+ if(backend&&!runtime){d.run.disabled=true;d.run.textContent='需完整版'}
+ const desk=el(tools,'button','常亮','desk');desk.onclick=toggleDesk;
  button(tools,'×',back,'close').setAttribute('aria-label','关闭应用');
  d.notice=el(d.box,'div','应用运行出错。请关闭后重试，或回到对话让 Codex 修改。','notice');
  d.notice.hidden=true;
@@ -397,6 +481,7 @@ function motion(m){
  byId('ball').style.transform='translate('+(-m.x*scale)+'px,'+(m.y*scale)+'px)';
 }
 function history(m){
+ runtime=m.runtime!==false;
  const oldHeight=document.documentElement.scrollHeight,oldY=scrollY,follow=!loaded||pinned;
  if(m.reset){
   thumbs.disconnect();stop(false);demos.clear();historyBox.textContent='';fresh=m.fresh;loaded=true;
@@ -406,7 +491,7 @@ function history(m){
  if(fresh&&m.items.length===0){
   const card=el(fragment,'section',null,'welcome');
   el(card,'h3','今天想聊点什么？');el(card,'p','提个问题，或试试互动实验。');
-  preview(card,-2,'',true,false);
+  if(runtime)preview(card,-2,'',true,false);else card.querySelector('p').textContent='从一个问题开始，或说说你想做的工具。';
  }
  m.items.forEach(function(item,k){message(fragment,item,m.reset&&k===m.items.length-1&&follow&&!lastFields[0])});
  historyBox.insertBefore(fragment,historyBox.firstChild);
@@ -439,6 +524,10 @@ function receive(e){
  const m=JSON.parse(e.data);
  rev=m.rev;
  switch(m.kind){
+  case 'desk':
+   document.querySelectorAll('.desk').forEach(function(b){
+    b.setAttribute('aria-pressed',String(m.on));b.textContent=m.on?'关闭常亮':'常亮';
+   });break;
   case 'home':list(m);break;
   case 'history':history(m);break;
   case 'thumb':{
@@ -460,7 +549,7 @@ function receive(e){
   case 'usb':
    byId('usbList').textContent=m.error?'暂时无法检查':m.devices.length?m.devices.join('\n'):m.host?'未检测到外设':'系统未声明 USB 主机支持';break;
   case 'saved':{
-   const d=preview(stage,-4,m.html,m.python,false,m.title);
+   const d=preview(stage,m.i||-4,m.html,m.python,false,m.title);
    mount(d,m.html,m.session,true,m.state);break;
   }
   case 'start':{
@@ -468,6 +557,9 @@ function receive(e){
    if(d)mount(d,m.html,m.session,true,m.state);
    break;
   }
+  case 'hardware':
+   if(active&&active.i<=-4&&active.session===m.session)active.frame.contentWindow.postMessage(m,'*');
+   break;
   case 'result':{
    if(!active||m.session!==active.session||m.request!==active.pending)break;
    active.pending=null;
@@ -492,6 +584,15 @@ window.addEventListener('message',function(e){
    active.state=state;
    send('checkpoint',{i:active.i,session:active.session,state:state});
   }catch(ignore){}
+  return;
+ }
+ if(data&&data.type==='hardware'&&active.i<=-4&&active.box.classList.contains('large')){
+  if(!Number.isSafeInteger(data.request)||typeof data.method!=='string'||data.method.length>16)return;
+  try{
+   const args=JSON.stringify(data.args);
+   if(args.length>8192||args[0]!=='{')throw new Error();
+   send('hardware',{i:active.i,session:active.session,request:data.request,method:data.method,args:JSON.parse(args)});
+  }catch(err){active.frame.contentWindow.postMessage({kind:'hardware',request:data.request,error:'参数无效或过长'},'*')}
   return;
  }
  if(!active.backend||active.pending!==null)return;

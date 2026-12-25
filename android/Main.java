@@ -15,7 +15,8 @@ import org.json.*;
 
 public class Main extends Activity {
     static final int bg=0xfff3f6f5, ink=0xff152f31, sub=0xff617575, green=0xff006955, mint=0xffd8f4e9, white=0xffffffff;
-    boolean foreground;
+    volatile boolean foreground;
+    volatile int pauseEpoch;
     boolean useWeb=true,released;
     WebUi ui;
     String rawStream="";
@@ -50,6 +51,7 @@ public class Main extends Activity {
     }
     String connectionLabel(){
         if(link==null||link.live==null)return "等待电脑连接";
+        if("desktop".equals(owner()))return "电脑主控 · 发送后接手，已有任务继续";
         if(link.allowed&&current!=null&&opened.equals(current.optString("id"))&&current.optBoolean("busy"))
             return "正在回复 · 新消息将排队，可撤回";
         return link.allowed?"已连接 · 可发送":"电脑端仅允许查看";
@@ -147,9 +149,11 @@ public class Main extends Activity {
         }
         if(refresh)reload();
     }
-    void newChat(){
+    void newChat(){newChat("");}
+    void newChat(String seed){
         try{
             JSONObject h=new JSONObject().put("id",Outbox.newId()).put("title","新对话").put("project","AI_projects");
+            if(!seed.isEmpty())Composer.saveDraft(this,h.getString("id"),seed,"","");
             detail(h,false);
             EditText input=composer.edit;
             if(input.isEnabled()){
@@ -171,7 +175,7 @@ public class Main extends Activity {
     }
     TextView button(String s,View.OnClickListener action){
         TextView v=text(s,14,green,true);v.setGravity(Gravity.CENTER);v.setBackground(pill(mint,14));
-        pad(v,15,11);v.setOnClickListener(action);return v;
+        v.setMinHeight(dp(44));pad(v,12,10);v.setOnClickListener(action);return v;
     }
     void flex(LinearLayout l,View v){l.addView(v,new LinearLayout.LayoutParams(l.getOrientation()==0?0:-1,l.getOrientation()==0?-2:0,1));}
     void gap(LinearLayout l,int n){l.addView(new Space(this),dp(n),dp(n));}
@@ -234,14 +238,14 @@ public class Main extends Activity {
             if(mode.equals("home"))home();
             else if(mode.equals("detail"))detail(current,false);
         }
-        if(ui!=null)ui.view.onResume();
+        if(ui!=null){ui.view.onResume();ui.hardware.resume();}
         state=link.live==null?"":link.live.via+" · 实时在线";
         getSystemService(NotificationManager.class).cancel(SyncService.EVENT);
         if(mode.equals("connect"))connect();else displayState();
         link.prompt(this);
         reload();
     }
-    protected void onPause(){foreground=false;if(ui!=null)ui.pause();composer.pause();super.onPause();}
+    protected void onPause(){foreground=false;pauseEpoch++;if(ui!=null)ui.pause();composer.pause();super.onPause();}
     protected void onStop(){
         if(link!=null&&!SyncService.requested)exchange.interrupted(link);
         SyncService.leave();super.onStop();
@@ -256,6 +260,7 @@ public class Main extends Activity {
     }
     protected void onActivityResult(int code,int result,Intent data){
         super.onActivityResult(code,result,data);
+        if(code==ExternalFiles.PICK){if(ui!=null)ui.hardware.picked(result==RESULT_OK?data:null);return;}
         if(code==80&&result==RESULT_OK&&data!=null){
             String key=data.getStringExtra("key"),chat=data.getStringExtra("chat");
             try{
@@ -285,6 +290,9 @@ public class Main extends Activity {
     }
     public void onRequestPermissionsResult(int code,String[] permissions,int[] results){
         super.onRequestPermissionsResult(code,permissions,results);
+        permissionResult(code,results);
+    }
+    void permissionResult(int code,int[] results){
         if(code==45&&composer.here()){
             if(results.length>0&&results[0]==0)composer.voice();else {devices.fail("未授权录音");toast("未授权录音，可继续输入文字");}
         }
@@ -303,7 +311,15 @@ public class Main extends Activity {
         int color=state.contains("实时在线")?(link!=null&&link.allowed?green:0xff9a6700):state.contains("断开")||state.contains("失败")?0xffa13d23:sub;
         String dot=(state.contains("实时在线")||!paired()||state.isEmpty()?"●  ":"")+msg;
         if(!mode.equals("connect")&&state.contains("实时在线"))dot=link!=null&&link.allowed?"●  已连接":"●  仅查看";
-        if(status!=null){status.setText(dot);status.setTextColor(color);}
+        Link.Live live=link==null?null:link.live;
+        if(!mode.equals("connect")){
+            dot=live==null?(paired()?"●  离线":"连接电脑"):!link.allowed?"●  仅查看":"●  "+live.via+" 已连";
+            color=live==null?sub:link.allowed?green:0xff915613;
+        }
+        if(status!=null){
+            status.setText(dot);status.setTextColor(color);
+            if(mode.equals("home"))status.setBackground(pill(live==null?white:link.allowed?mint:0xffffefd6,22));
+        }
         if(mode.equals("detail")&&chatState!=null){
             String who=owner();
             chatState.setText("phone".equals(who)?"●  手机主控":"desktop".equals(who)?"●  电脑主控":dot);
@@ -314,10 +330,13 @@ public class Main extends Activity {
             }
         }
         if(composer!=null&&composer.here()&&composer.edit!=null){
-            if(composer.edit.isEnabled()&&composer.failed.isEmpty())composer.note.setText(connectionLabel());
+            if(composer.edit.isEnabled()&&composer.waiting.isEmpty()&&composer.failed.isEmpty()&&composer.sendButton.isEnabled()){
+                composer.sendButton.setText("desktop".equals(owner())?"接手发送":"发送");
+                if(composer.edit.length()<6000)composer.note.setText(connectionLabel());
+            }
             if(!composer.waiting.isEmpty()&&(link==null||link.live==null)){
                 composer.steerButton.setVisibility(View.GONE);
-                composer.note.setText("已断开 · 重连后核对结果");
+                composer.note.setText(composer.acknowledged?"电脑已收到 · 等待重连":"送达待确认 · 等待重连");
                 if(streams.getOrDefault(opened,"").isEmpty()){liveReply.setText("等待重连，消息不会自动重发");webLive();}
             }
         }
@@ -350,28 +369,40 @@ public class Main extends Activity {
         else toast("应用中心尚未就绪，请稍后再试");
     }
     void moreTools(){
-        String[] labels={"连接设置","本机终端","浏览器","本机状态","工作区","语音"};
-        String[] keys={"connect","term","web","stat","work","mic"};
-        new AlertDialog.Builder(this).setItems(composer.here()?labels:Arrays.copyOf(labels,4),(d,i)->{
-            if(i==0)connect();else composer.runTile(keys[i]);
+        ArrayList<String> keys=new ArrayList<>(Arrays.asList("connect","work","stat","web"));
+        ArrayList<String> labels=new ArrayList<>(Arrays.asList("连接与权限","工作区与文件收发","设备检查","浏览器"));
+        if(PhoneRuntime.full(this)){keys.add("term");labels.add("本机终端");}
+        if(composer.here()){keys.add("mic");labels.add("语音输入");}
+        new AlertDialog.Builder(this).setTitle("更多").setItems(labels.toArray(new String[0]),(d,i)->{
+            if(i==0)connect();else composer.runTile(keys.get(i));
         }).show();
+    }
+    void createTool(){
+        EditText prompt=new EditText(this);prompt.setHint("例如，做一个番茄计时器");prompt.setMaxLines(5);
+        LinearLayout field=box(false);pad(field,20,8);field.addView(prompt);
+        new AlertDialog.Builder(this).setTitle("想做一个什么工具？").setView(field)
+            .setMessage("生成后先预览，再点「添加应用」。")
+            .setNegativeButton("取消",null).setPositiveButton("写入新对话",(d,i)->{
+                String idea=prompt.getText().toString().trim();
+                if(idea.isEmpty())return;
+                newChat("请为随行制作一个适合手机离线使用的应用，用一个完整的 HTML 代码块交付。"+
+                    (PhoneRuntime.full(this)?"":"仅用 HTML、CSS 和 JavaScript，不使用 Python。")+idea);
+            }).show();
     }
     void home(){
         reset("home");
-        LinearLayout row=box(true);ImageView icon=new ImageView(this);icon.setImageDrawable(getApplicationInfo().loadIcon(getPackageManager()));
-        row.addView(icon,dp(40),dp(40));gap(row,10);LinearLayout titles=box(false);titles.addView(text("Codex",23,ink,true));
-        status=text("",12,green,false);status.setMaxLines(1);titles.addView(status);flex(row,titles);
-        TextView add=button("＋ 新对话",v->newChat());add.setBackground(pill(green,22));add.setTextColor(white);
-        row.addView(add);root.addView(row);titles.setOnClickListener(v->connect());displayState();gap(root,17);
+        LinearLayout row=box(true);flex(row,text("随行",24,ink,true));
+        status=button("",v->connect());status.setTextSize(12);status.setSingleLine();row.addView(status);gap(row,6);
+        terminalButton=button("更多",v->moreTools());terminalButton.setTextSize(13);
+        row.addView(terminalButton);terminal.renderState();root.addView(row);displayState();gap(root,12);
         LinearLayout searchBox=box(true);searchBox.setBackground(pill(white,15));
         search=new EditText(this);search.setSingleLine();search.setHint("搜索会话标题或项目");search.setHintTextColor(sub);search.setTextSize(15);
         search.setTextColor(ink);search.setBackground(null);pad(search,15,12);search.setText(query);flex(searchBox,search);
         TextView clearSearch=text("✕",14,sub,true);pad(clearSearch,14,10);clearSearch.setVisibility(query.isEmpty()?View.GONE:View.VISIBLE);
         clearSearch.setOnClickListener(v->search.setText(""));searchBox.addView(clearSearch);root.addView(searchBox);
         gap(root,10);LinearLayout sec=box(true);count=text("",12,sub,true);count.setSingleLine();flex(sec,count);
-        TextView web=text("我的应用",14,green,true);pad(web,12,9);web.setOnClickListener(v->canvas());sec.addView(web);
-        terminalButton=text("",14,green,true);pad(terminalButton,8,9);
-        terminalButton.setOnClickListener(v->moreTools());sec.addView(terminalButton);terminal.renderState();
+        TextView add=button("＋ 新对话",v->newChat());add.setBackground(pill(green,22));add.setTextColor(white);
+        sec.addView(add);
         root.addView(sec);gap(root,6);list=new ListView(this);list.setDivider(new ColorDrawable(bg));list.setDividerHeight(dp(9));list.setSelector(android.R.color.transparent);
         list.setAdapter(new BaseAdapter(){
             public int getCount(){return filtered.size();}
@@ -404,11 +435,20 @@ public class Main extends Activity {
         list.setOnItemClickListener((p,v,i,id)->detail(filtered.get(i),false));flex(root,list);
         if(useWeb)ui=WebUi.mount(this,null);
         if(ui==null)emptyHome();
+        else{
+            LinearLayout tabs=box(true);pad(tabs,0,8);
+            TextView chats=button("对话",v->listToTop());chats.setSelected(true);flex(tabs,chats);gap(tabs,6);
+            TextView apps=button("应用",v->canvas());apps.setBackground(pill(white,14));flex(tabs,apps);
+            root.addView(tabs);
+        }
         search.addTextChangedListener(new TextWatcher(){
             public void beforeTextChanged(CharSequence s,int a,int b,int c){}
             public void onTextChanged(CharSequence s,int a,int b,int c){query=s.toString();clearSearch.setVisibility(query.isEmpty()?View.GONE:View.VISIBLE);filter();}
             public void afterTextChanged(Editable e){}
         });filter();if(composer!=null)reload();
+    }
+    void listToTop(){
+        if(ui!=null&&ui.ready)ui.view.scrollTo(0,0);else list.setSelection(0);
     }
     void emptyHome(){
         TextView empty=text("",16,sub,false);
@@ -417,10 +457,10 @@ public class Main extends Activity {
     void filter(){
         filtered.clear();String q=query.trim().toLowerCase(Locale.ROOT);
         for(JSONObject h:all)if((h.optString("title")+" "+h.optString("project")).toLowerCase(Locale.ROOT).contains(q))filtered.add(h);
-        count.setText(query.isEmpty()?"对话 "+all.size():"找到 "+filtered.size());
+        count.setText(query.isEmpty()?"最近对话 · "+all.size():"找到 "+filtered.size());
         if(ui!=null)ui.home();
         ((BaseAdapter)list.getAdapter()).notifyDataSetChanged();
-        if(list.getEmptyView()!=null)((TextView)list.getEmptyView()).setText(all.size()==0?"从右上角「＋ 新对话」开始":"没有匹配的会话");
+        if(list.getEmptyView()!=null)((TextView)list.getEmptyView()).setText(all.size()==0?"点「＋ 新对话」开始":"没有匹配的会话");
     }
     void detail(JSONObject h,boolean refresh){
         current=h;
@@ -530,6 +570,12 @@ public class Main extends Activity {
         LinearLayout card=box(false);card.setBackground(pill(white,17));pad(card,15,14);card.addView(text(t,16,ink,true));gap(card,7);
         TextView body=text(s,14,sub,false);body.setTextIsSelectable(true);card.addView(body);l.addView(card);gap(l,10);
     }
+    void explain(String reason,String[] permissions,int code){
+        new AlertDialog.Builder(this).setTitle("允许随行使用此功能？").setMessage(reason)
+            .setNegativeButton("暂不",(d,i)->permissionResult(code,new int[0]))
+            .setOnCancelListener(d->permissionResult(code,new int[0]))
+            .setPositiveButton("继续",(d,i)->requestPermissions(permissions,code)).show();
+    }
     void connect(){
         reset("connect");title("连接电脑");ScrollView scroll=new ScrollView(this);LinearLayout l=box(false);scroll.addView(l);flex(root,scroll);
         status=text("",14,green,true);l.addView(status);displayState();gap(l,12);
@@ -538,7 +584,7 @@ public class Main extends Activity {
         keep.setOnCheckedChangeListener((v,on)->{
             SyncService.enable(this,on);v.setChecked(SyncService.requested);
             if(on&&SyncService.requested&&Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0)
-                requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},51);
+                explain("通知栏会显示同步状态和停止按钮。",new String[]{"android.permission.POST_NOTIFICATIONS"},51);
         });
         l.addView(text("切换应用或锁屏时继续同步。通知栏可随时停止。需要你确认的操作会等你回到对话。",13,sub,false));gap(l,16);
         CheckBox checks=new CheckBox(this);checks.setText("允许 Codex 在手机对话中自动检查");checks.setTextColor(ink);
@@ -554,7 +600,7 @@ public class Main extends Activity {
         if(adapter!=null){
             String bt=needBt?"需要附近设备权限":adapter.isEnabled()?"已开启":"未开启";
             card(l,"蓝牙   /   "+bt,"在系统设置中与电脑配对，再回到此页。电脑端选择已配对的手机。");
-            if(needBt)l.addView(button("允许连接蓝牙设备",v->requestPermissions(new String[]{"android.permission.BLUETOOTH_CONNECT"},50)));
+            if(needBt)l.addView(button("允许连接蓝牙设备",v->explain("使用附近设备权限连接已配对的电脑。USB 和 Wi-Fi 不需要此权限。",new String[]{"android.permission.BLUETOOTH_CONNECT"},50)));
             l.addView(button("打开蓝牙设置",v->{
                 try{startActivity(new Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS));}
                 catch(Exception e){toast("请在系统设置中打开蓝牙");}
@@ -565,10 +611,10 @@ public class Main extends Activity {
         boolean micOk=checkSelfPermission("android.permission.RECORD_AUDIO")==0;
         card(l,"本机环境",(PhoneRuntime.full(this)?"完整版 · Python 和 Android Shell":"兼容版 · 不含 Python 和终端")
             +"\n工作区："+storage+"\n麦克风录音："+(micOk?"已授权":"未授权"));
-        if(!micOk)l.addView(button("申请麦克风权限",v->requestPermissions(new String[]{"android.permission.RECORD_AUDIO"},49)));
+        if(!micOk)l.addView(button("申请麦克风权限",v->explain("用于录制语音，交给配对电脑转成文字。",new String[]{"android.permission.RECORD_AUDIO"},49)));
         gap(l,16);l.addView(text("电脑已打开的会话沿用电脑端权限，部分授权需在电脑确认。排队时可撤回，开始后请在电脑停止。离线时可查看加密副本。",13,sub,false));gap(l,16);
         if(paired())l.addView(button("解除电脑配对并清空本机副本",v->new AlertDialog.Builder(this).setTitle("解除配对？")
-            .setMessage("将清空本应用的离线聊天。电脑上的原始聊天不受影响。")
+            .setMessage("将清空本应用的配对、离线聊天、应用和专属工作区。请先导出重要文件。电脑上的原始聊天不受影响。")
             .setNegativeButton("取消",null).setPositiveButton("解除并清空",(d,i)->{
                 ((android.app.ActivityManager)getSystemService(ACTIVITY_SERVICE)).clearApplicationUserData();
             }).show()));gap(l,24);

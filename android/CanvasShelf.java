@@ -43,7 +43,7 @@ final class CanvasShelf {
             JSONArray items=AppRegistry.list(a);
             return ()->{
                 visible=true;ui.fullscreen(true);
-                ui.send("shelf","items",items);
+                ui.send("shelf","items",items,"runtime",PhoneRuntime.full(a),"home",ui.chat==null);
             };
         });
     }
@@ -115,6 +115,14 @@ final class CanvasShelf {
                     })).show();
             }).show();
     }
+    void togglePin(String key){
+        if(visible&&AppRegistry.id(key))io(()->{AppRegistry.organize(a,key,true);return this::open;});
+    }
+    void recent(String key){
+        Composer.io.execute(()->{
+            try{AppRegistry.organize(a,key,false);}catch(Exception ignored){}
+        });
+    }
     void entry(String key,boolean manage){
         if(!visible||!key.matches("[a-f0-9-]{36}"))return;
         io(()->{
@@ -128,7 +136,7 @@ final class CanvasShelf {
                     try{manage(key,entry);}catch(Exception e){a.toast("应用信息不可用");}
                 }else if(!demo.html.isEmpty()){
                     ui.requestRun(-4,demo,()->{
-                        current=key;
+                        current=key;recent(key);ui.hardware.title=title;
                         ui.send("saved","title",title,"html",demo.html,"python",!demo.python.isEmpty(),
                             "state",state,"session",ui.session);
                     });
@@ -137,6 +145,7 @@ final class CanvasShelf {
         });
     }
     void sample()throws Exception{
+        if(!PhoneRuntime.full(a))return;
         WebPolicy.Preview sample=new WebPolicy.Preview("```python backend\n"+ui.resource("swing")+"\n```\n```html\n"+ui.resource("pendulum")+"\n```");
         io(()->{
             JSONObject state=Composer.read(a,SETTINGS).optJSONObject("pendulum");
@@ -168,11 +177,21 @@ final class CanvasShelf {
         DeviceMonitor.shared.release(ui);
     }
     void showRemote(String key,String title,WebPolicy.Preview demo,JSONObject state){
-        ui.start(-4,demo);
+        ui.start(-4,demo);ui.hardware.title=title;
+        if(AppRegistry.id(key))recent(key);
         current=key;
         ui.fullscreen(true);
         ui.send("saved","title",title,"html",demo.html,"python",!demo.python.isEmpty(),
             "state",state,"session",ui.session);
+    }
+    void hardware(String id)throws java.io.IOException{
+        boolean serial="serial".equals(id);
+        int index=serial?Hardware.SERIAL:Hardware.FILES;
+        String title=serial?"串口助手":"外接文件";
+        String html=ui.resource(serial?"serial":"external");
+        ui.start(index,new WebPolicy.Preview(""));
+        ui.hardware.title=title;ui.fullscreen(true);
+        ui.send("saved","i",index,"title",title,"html",html,"python",false,"session",ui.session);
     }
     void monitor(){
         ui.stop();ui.running=METER;ui.fullscreen(true);

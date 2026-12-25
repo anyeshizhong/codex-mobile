@@ -47,7 +47,7 @@ RUN_TOOL=dict(name="phone_run",description=(
 
 
 APP_TOOL=dict(name="phone_apps",description=(
-    "查找、调用和打开随行手机已有应用，包括单摆实验、设备实况、我的应用。 "
+    "查找、调用和打开随行手机已有应用，包括单摆实验、设备实况、外接文件、SD 卡、CH340 串口助手。 "
     "Use registered Suixing apps on this phone, only in a matching active phone turn. "
     "First list to find id, version and supported actions. Use open to display the app, "
     "call to run its registered calculation with an input object. Each operation targets one exact version. "
@@ -73,7 +73,7 @@ def app_details(args):
     if op not in ("open","call") or set(args)!=required:
         raise ValueError("请先查询应用，再指定名称对应的标识和版本")
     key=args["id"]
-    if not isinstance(key,str) or (key not in ("pendulum","meter") and not jobs.valid(key)):
+    if not isinstance(key,str) or (key not in ("pendulum","meter","external","serial") and not jobs.valid(key)):
         raise ValueError("应用标识无效")
     if type(args["version"]) is not int or not 1<=args["version"]<=1000000:
         raise ValueError("应用版本无效")
@@ -84,6 +84,20 @@ def app_details(args):
         if key=="pendulum" and (set(payload)!={"cm"} or type(payload["cm"]) not in (float,int)
                                or not 20<=payload["cm"]<=160):
             raise ValueError("摆长 cm 必须在 20 到 160 之间")
+        if key in ("external","serial"):
+            if args["version"]!=1:
+                raise ValueError("硬件工具版本无效")
+            if key=="serial":
+                baud=payload.get("baudRate",115200)
+                if set(payload)-{"baudRate"} or type(baud)!=int or baud not in (9600,19200,38400,57600,115200,230400):
+                    raise ValueError("串口只允许采集，请指定支持的波特率")
+            else:
+                path=payload.get("path","")
+                if (set(payload)-{"op","path"} or payload.get("op") not in ("list","read")
+                        or not isinstance(path,str) or len(path)>512 or (not path and payload["op"]=="read")
+                        or (path and (any(x in ("",".","..") for x in path.split("/")) or len(path.split("/"))>16))
+                        or any(ord(x)<32 or x==chr(92) for x in path)):
+                    raise ValueError("请使用已授权目录内的相对路径")
         def check(node,depth):
             if depth>12:
                 raise ValueError("应用输入嵌套过深")
@@ -292,7 +306,7 @@ def request(mid,action,timeout=150,details="",file_consent=None,run_consent=None
 def dispatch(mid,method,params,native=False,runtime=False):
     if method=="initialize":
         response={"protocolVersion":params.get("protocolVersion","2025-03-26"),"capabilities":{"tools":{}},
-                  "serverInfo":{"name":"suixing","version":"10.1"}}
+                  "serverInfo":{"name":"suixing","version":"11.0"}}
         if runtime:
             import codex_rpc
             response["instructions"]=codex_rpc.APP_CONTEXT
