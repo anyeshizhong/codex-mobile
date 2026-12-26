@@ -293,6 +293,19 @@ fetch("https://blocked.invalid/test").catch(()=>v.textContent+=' offline')
     take("edit")
     check_reply(tab, dispatch, take)
     dispatch("pause")
+    temp="<button onclick='window.suixing.report({ok:true})'>回传</button><script>window.suixing.serial.open({baudRate:115200})</script>"
+    dispatch("history",reset=True,start=0,items=[dict(i=0,text="```html\n"+temp+"\n```",page=0,backend=-1)])
+    tab.get_by_text("打开",exact=True).click()
+    assert take("start")["i"]==0
+    dispatch("start",i=0,html=temp,session=37)
+    ask=take("hardware")
+    assert ask["session"]==37 and ask["i"]==0 and ask["method"]=="open"
+    dispatch("hardware",session=37,request=ask["request"],value=True)
+    frame.get_by_text("回传").click()
+    ask=take("hardware")
+    assert ask["method"]=="report" and ask["args"]=={"result":{"ok":True}}
+    dispatch("back")
+    dispatch("pause")
     dispatch("shelf",items=[],runtime=False,home=True)
     tab.locator("#external").click()
     take("external")

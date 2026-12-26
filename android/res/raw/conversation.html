@@ -275,6 +275,7 @@ function bootstrap(settings,backend,hardware){
     pending={id:request,resolve:resolve,reject:reject};
    });
   }
+  window.suixing.report=function(result){return invoke('report',{result:result})};
   window.suixing.watchDevices=function(fn){devices=fn;return invoke('watch')};
   window.suixing.storage={
    pickDirectory:function(key){return invoke('pick',{key:key||''})},forget:function(){return invoke('forget')},
@@ -440,7 +441,7 @@ function mount(d,html,session,large,state){
   '*{box-sizing:border-box}body{font:16px/1.55 sans-serif;overflow-wrap:break-word;word-break:break-word}'+
   'button,input,select,textarea{font:inherit;max-width:100%}button,select,input:not([type=checkbox]):not([type=radio]){min-height:44px}'+
   'button{min-width:44px;border-radius:var(--sx-radius)}pre{white-space:pre;overflow:auto;max-width:100%}img,video{max-width:100%}</style>'+
-  '<script>('+bootstrap.toString()+')('+JSON.stringify(settings)+','+Boolean(d.backend)+','+(d.i<=-4)+')<\/script>'+html;
+  '<script>('+bootstrap.toString()+')('+JSON.stringify(settings)+','+Boolean(d.backend)+','+(d.i<=-4||(d.i>=0&&session>0))+')<\/script>'+html;
  d.notice.hidden=true;d.box.appendChild(frame);
  if(large)expand(d);
  // Android may still be hiding the keyboard or sizing the full-screen sheet.
@@ -454,6 +455,7 @@ function mount(d,html,session,large,state){
 function preview(p,i,html,backend,auto,title){
  const name=html.match(/<title[^>]*>([^<]{1,80})<\/title>/i);
  const caption=title||(i===-2?'单摆实验':name?name[1].trim().slice(0,36):'互动演示');
+ const interactive=i>=0&&/suixing\s*(?:\.\s*(?:storage|serial|report)\b|\[)/i.test(html);
  const d={box:el(p,'div',null,'demo'),backend:backend,i:i,label:backend?'运行':'打开',state:{}};
  if(p!==stage)demos.set(i,d);
  const head=d.head=el(d.box,'div',null,'head'),tools=el(null,'div');
@@ -464,7 +466,7 @@ function preview(p,i,html,backend,auto,title){
  d.run=button(tools,d.label,function(){
   if(active===d){stop(true);return}
   stop(true);
-  if(backend)send('start',{i:i});else mount(d,html,0,true);
+  if(backend||interactive)send('start',{i:i});else mount(d,html,0,true);
  },'start');
  if(backend&&!runtime){d.run.disabled=true;d.run.textContent='需完整版'}
  const desk=el(tools,'button','常亮','desk');desk.onclick=toggleDesk;
@@ -472,7 +474,7 @@ function preview(p,i,html,backend,auto,title){
  d.notice=el(d.box,'div','应用运行出错。请关闭后重试，或回到对话让 Codex 修改。','notice');
  d.notice.hidden=true;
  dragClose(head,function(){if(d.box.classList.contains('large'))back()});
- if(auto)mount(d,html,0,false);
+ if(auto&&!interactive)mount(d,html,0,false);
  return d;
 }
 function motion(m){
@@ -560,7 +562,7 @@ function receive(e){
    break;
   }
   case 'hardware':
-   if(active&&active.i<=-4&&active.session===m.session)active.frame.contentWindow.postMessage(m,'*');
+   if(active&&(active.i<=-4||active.i>=0&&active.session>0)&&active.session===m.session)active.frame.contentWindow.postMessage(m,'*');
    break;
   case 'result':{
    if(!active||m.session!==active.session||m.request!==active.pending)break;
@@ -588,7 +590,7 @@ window.addEventListener('message',function(e){
   }catch(ignore){}
   return;
  }
- if(data&&data.type==='hardware'&&active.i<=-4&&active.box.classList.contains('large')){
+ if(data&&data.type==='hardware'&&(active.i<=-4||active.i>=0&&active.session>0)&&active.box.classList.contains('large')){
   if(!Number.isSafeInteger(data.request)||typeof data.method!=='string'||data.method.length>16)return;
   try{
    const args=JSON.stringify(data.args);

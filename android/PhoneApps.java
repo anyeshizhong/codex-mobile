@@ -12,7 +12,7 @@ final class PhoneApps {
     final JSONObject request;
     final String tid;
     final WebUi ui;
-    String op,id,title;
+    String op,id,title,serialOp="";
     int version;
     JSONObject data,state;
     WebPolicy.Preview demo;
@@ -69,8 +69,7 @@ final class PhoneApps {
                 boolean serial="serial".equals(id);
                 title=serial?"串口助手":"外接文件";
                 if(call&&serial){
-                    if(data.length()!=(data.has("baudRate")?1:0))throw new IOException("仅支持读取串口");
-                    SerialLink.baud(data);
+                    serialOp=SerialLink.operation(data);
                 }else if(call){
                     if(data.length()!=(data.has("path")?2:1)||(data.has("path")&&!(data.get("path") instanceof String)))
                         throw new IOException("目录参数错误");
@@ -151,13 +150,15 @@ final class PhoneApps {
             }
             String question=serial?"读取 CH340 最多 3 秒、4096 字节。打开串口可能使开发板重启。":
                 ("list".equals(data.optString("op"))?"列出已授权目录的文件名和大小。":"读取已授权文件前 8 KiB 的文本。");
+            if("espSync".equals(serialOp))question="仅限 ESP32。将切换 DTR/RTS 复位开发板，发送 ROM 同步请求并回传握手结果。不擦写固件。完成后可能需要按 EN 恢复运行。";
+            if("exchange".equals(serialOp))question="将向 CH340 发送下方 text 中的一条命令并采集 3 秒响应。可能触发设备动作或复位，请核对命令。";
             if(!serial)question+="\n所选目录："+Drives.location(tree);
             AlertDialog.Builder dialog=new AlertDialog.Builder(a).setTitle("允许「"+title+"」回传数据？");
             if(!serial)dialog.setNeutralButton("换目录",(d,w)->pickForChat());
             owner.consent=dialog
                 .setMessage(question+"\n结果会发给当前模型。\n"+data)
                 .setNegativeButton("拒绝",(d,w)->error("已拒绝读取")).setOnCancelListener(d->error("已取消读取"))
-                .setPositiveButton("仅读取一次",(d,w)->{
+                .setPositiveButton("espSync".equals(serialOp)?"复位并握手":"exchange".equals(serialOp)?"发送一次":"仅读取一次",(d,w)->{
                     if(!here()||ui.full){error("当前请求已失效");return;}
                     if(!serial){captureEpoch=a.pauseEpoch;execute();return;}
                     try{

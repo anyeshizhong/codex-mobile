@@ -24,7 +24,7 @@ class PortabilityTest(unittest.TestCase):
 
     def test_install_failure_does_not_uninstall_or_retry(self):
         with TemporaryDirectory() as temp, patch.object(sync,"ROOT",Path(temp)):
-            apk="Suixing111.apk"
+            apk="Suixing120.apk"
             (Path(temp)/apk).touch()
             failure=subprocess.CompletedProcess([],1,b"",b"Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE]")
             with patch.object(sync.subprocess,"run",return_value=failure) as run:
@@ -35,18 +35,18 @@ class PortabilityTest(unittest.TestCase):
 
     def test_restricted_usb_explains_local_install(self):
         with TemporaryDirectory() as temp, patch.object(sync, "ROOT", Path(temp)):
-            apk = "Suixing111.apk"
+            apk = "Suixing120.apk"
             (Path(temp)/apk).touch()
             failure = subprocess.CompletedProcess([], 1, b"", b"Failure [INSTALL_FAILED_USER_RESTRICTED]")
             with patch.object(sync.subprocess, "run", return_value=failure) as run:
-                with self.assertRaisesRegex(RuntimeError, "Suixing111.apk.*Download"):
+                with self.assertRaisesRegex(RuntimeError, "Suixing120.apk.*Download"):
                     install_phone.install("selected", apk)
                 run.assert_called_once()
 
     def test_select_apk(self):
-        self.assertEqual(install_phone.select_apk(27, "arm64-v8a,armeabi-v7a"), "Suixing111.apk")
+        self.assertEqual(install_phone.select_apk(27, "arm64-v8a,armeabi-v7a"), "Suixing120.apk")
         for abi in ("armeabi-v7a", "x86_64,x86"):
-            self.assertEqual(install_phone.select_apk(33, abi), "Suixing111-portable.apk")
+            self.assertEqual(install_phone.select_apk(33, abi), "Suixing120-portable.apk")
         with self.assertRaises(ValueError):
             install_phone.select_apk(25, "arm64-v8a")
 

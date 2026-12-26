@@ -14,6 +14,17 @@ from tests.test_bridge import fake_mail
 
 
 class AppTools(unittest.TestCase):
+    def test_serial_actions(self):
+        def validate(**payload):
+            return phone_tools.app_details(dict(op="call",id="serial",version=1,input=payload))
+        self.assertIn("espSync",validate(op="espSync"))
+        self.assertIn("PING",validate(op="exchange",text="PING\r\n"))
+        for bad in (dict(op="espSync",baudRate=9600),dict(op="exchange",text="A\nB"),
+                    dict(op="exchange",text="X"*129),dict(op="exchange",text=""),
+                    dict(op="read",text="PING"),dict(op="exchange",text="A",dtr=True),dict(op="flash")):
+            with self.assertRaises(ValueError):
+                validate(**bad)
+
     def test_hardware_only_permits_bounded_reads(self):
         for app, payload in [("serial",{}),("serial",{"baudRate":115200}),
                              ("external",{"op":"list"}),("external",{"op":"read","path":"数据/log.txt"})]:

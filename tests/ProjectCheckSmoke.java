@@ -9,6 +9,14 @@ public class ProjectCheckSmoke {
         catch(IOException expected){}
     }
     public static void main(String[] args)throws Exception{
+        byte[] sync=EspSync.request();
+        if(sync.length!=46||sync[2]!=8||sync[3]!=36||sync[44]!=85||sync[45]!=(byte)192)
+            throw new AssertionError("ROM sync layout");
+        EspSync parser=new EspSync();
+        if(parser.accept(sync)||parser.accept(new byte[]{-64,1,8,4,0,0,0,0,0,1,0,0,0,-64})
+            ||parser.accept(new byte[]{-64,1,8,4,0,-37})
+            ||!parser.accept(new byte[]{-36,0,0,0,0,0,0,0,-64}))
+            throw new AssertionError("ROM response direction, errors and split SLIP");
         java.util.Map<String,String> cards=new java.util.HashMap<>();
         cards.put("A001","logs");cards.put("B002","reports");
         if(!ExternalFiles.select(cards,"reports",java.util.Arrays.asList("a001")).equals("logs")

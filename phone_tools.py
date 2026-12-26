@@ -89,8 +89,22 @@ def app_details(args):
                 raise ValueError("硬件工具版本无效")
             if key=="serial":
                 baud=payload.get("baudRate",115200)
-                if set(payload)-{"baudRate"} or type(baud)!=int or baud not in (9600,19200,38400,57600,115200,230400):
-                    raise ValueError("串口只允许采集，请指定支持的波特率")
+                action=payload.get("op","read")
+                if type(baud)!=int or baud not in (9600,19200,38400,57600,115200,230400):
+                    raise ValueError("请指定支持的波特率")
+                allowed={"baudRate","op"}
+                if action=="exchange":
+                    allowed.add("text")
+                    line=payload.get("text")
+                    if not isinstance(line,str) or not re.fullmatch(r"[ -~]{1,128}(?:\r?\n)?",line):
+                        raise ValueError("仅允许单行 ASCII 命令")
+                elif action=="espSync":
+                    if baud!=115200:
+                        raise ValueError("ESP32 握手仅支持 115200")
+                elif action!="read":
+                    raise ValueError("串口操作无效")
+                if set(payload)-allowed:
+                    raise ValueError("串口参数无效")
             else:
                 path=payload.get("path","")
                 if (set(payload)-{"op","path"} or payload.get("op") not in ("list","read")
@@ -306,7 +320,7 @@ def request(mid,action,timeout=150,details="",file_consent=None,run_consent=None
 def dispatch(mid,method,params,native=False,runtime=False):
     if method=="initialize":
         response={"protocolVersion":params.get("protocolVersion","2025-03-26"),"capabilities":{"tools":{}},
-                  "serverInfo":{"name":"suixing","version":"11.1.1"}}
+                  "serverInfo":{"name":"suixing","version":"12.0"}}
         if runtime:
             import codex_rpc
             response["instructions"]=codex_rpc.APP_CONTEXT

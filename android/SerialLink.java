@@ -103,13 +103,60 @@ final class SerialLink implements Closeable {
         try{port.close();}catch(Exception ignored){}
         finally{synchronized(SerialLink.class){if(owner==this)owner=null;}}
     }
+    static String operation(JSONObject data)throws Exception{
+        baud(data);
+        if(data.has("op")&&!(data.get("op") instanceof String))throw new IOException("串口操作无效");
+        String op=data.optString("op","read");
+        int count=(data.has("baudRate")?1:0)+(data.has("op")?1:0);
+        if(op.equals("exchange")){
+            if(!(data.opt("text") instanceof String)||!data.getString("text").matches("[\\x20-\\x7e]{1,128}(?:\\r?\\n)?"))
+                throw new IOException("仅支持单行 ASCII 命令");
+            count++;
+        }else if(op.equals("espSync")){
+            if(baud(data)!=115200)throw new IOException("握手仅支持 115200");
+        }else if(!op.equals("read"))throw new IOException("串口操作无效");
+        if(count!=data.length())throw new IOException("串口参数无效");
+        return op;
+    }
+    static void check(PhoneApps app)throws IOException{
+        if(!app.a.foreground||app.owner.req!=app.request||app.a.pauseEpoch!=app.captureEpoch
+            ||app.a.ui!=app.ui||app.ui.full||app.request.optDouble("until")*1000<=System.currentTimeMillis())
+            throw new IOException("采集已取消");
+    }
+    JSONObject sync(PhoneApps app)throws Exception{
+        try{
+            check(app);port.setDTR(false);port.setRTS(true);Thread.sleep(120);
+            check(app);port.setDTR(true);port.setRTS(false);Thread.sleep(100);
+        }finally{
+            try{port.setDTR(false);}finally{port.setRTS(false);}
+        }
+        Thread.sleep(100);drain();
+        EspSync parser=new EspSync();
+        int received=0;
+        for(int attempt=1;attempt<=6;attempt++){
+            check(app);port.write(EspSync.request(),500);
+            for(int i=0;i<10;i++){
+                Thread.sleep(40);check(app);
+                byte[] packet=drain();received+=packet.length;
+                if(parser.accept(packet))return new JSONObject().put("sync",true).put("attempts",attempt)
+                    .put("received",received).put("flashWritten",false);
+            }
+        }
+        return new JSONObject().put("sync",false).put("received",received).put("flashWritten",false);
+    }
     static JSONObject capture(PhoneApps app,int deviceId,int baud)throws Exception{
         ByteArrayOutputStream data=new ByteArrayOutputStream();
         boolean truncated=false;
+        String op=operation(app.data);
+        check(app);
         try(SerialLink link=open(app.a,deviceId,baud)){
+            if("espSync".equals(op))return link.sync(app);
+            if("exchange".equals(op)){
+                check(app);link.port.write(app.data.getString("text").getBytes(StandardCharsets.US_ASCII),1000);
+            }
             long end=SystemClock.elapsedRealtime()+3000;
             while(SystemClock.elapsedRealtime()<end){
-                if(!app.a.foreground||app.owner.req!=app.request||app.a.pauseEpoch!=app.captureEpoch||app.a.ui!=app.ui||app.ui.full)throw new IOException("采集已取消");
+                check(app);
                 Thread.sleep(40);
                 byte[] bytes=link.drain();
                 int take=Math.min(4096-data.size(),bytes.length);
@@ -118,7 +165,7 @@ final class SerialLink implements Closeable {
             }
         }
         byte[] bytes=data.toByteArray();
-        return new JSONObject().put("baudRate",baud).put("bytes",bytes.length).put("truncated",truncated)
+        return new JSONObject().put("op",op).put("baudRate",baud).put("bytes",bytes.length).put("truncated",truncated)
             .put("text",new String(bytes,StandardCharsets.UTF_8)).put("base64",Base64.encodeToString(bytes,Base64.NO_WRAP));
     }
 }

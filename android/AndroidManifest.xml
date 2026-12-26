@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.suixing.codex" android:versionCode="25" android:versionName="11.1.1">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.suixing.codex" android:versionCode="26" android:versionName="12.0">
  <uses-feature android:name="android.hardware.usb.host" android:required="false"/>
  <uses-permission android:name="android.permission.RECORD_AUDIO"/>
  <uses-permission android:name="android.permission.CAMERA"/>
@@ -17,6 +17,15 @@
  <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
  <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
  <application android:extractNativeLibs="true" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:allowBackup="false" android:label="随行 · Codex" android:icon="@drawable/mark" android:usesCleartextTraffic="false" android:networkSecurityConfig="@xml/network">
+  <receiver android:name=".DriveNotice" android:exported="false">
+   <intent-filter>
+    <action android:name="android.intent.action.MEDIA_MOUNTED"/>
+    <action android:name="android.intent.action.MEDIA_UNMOUNTED"/>
+    <action android:name="android.intent.action.MEDIA_REMOVED"/>
+    <action android:name="android.intent.action.MEDIA_BAD_REMOVAL"/>
+    <data android:scheme="file"/>
+   </intent-filter>
+  </receiver>
   <service android:name=".SyncService" android:exported="false" android:foregroundServiceType="dataSync"/>
   <activity android:name=".Browser" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden"/>
   <activity android:name=".Main" android:exported="true" android:launchMode="singleTop" android:windowSoftInputMode="adjustResize">

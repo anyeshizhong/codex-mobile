@@ -202,10 +202,22 @@ public class Main extends Activity {
         super.onCreate(b);getWindow().setStatusBarColor(bg);getWindow().setNavigationBarColor(bg);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         root=box(false);root.setBackgroundColor(bg);pad(root,16,0);setContentView(root);
+        drivePending=b==null&&DriveNotice.accepts(this,getIntent());
         terminal=new LocalTerminal(this,getLastNonConfigurationInstance());
         Outbox.migrate(this);store=SyncService.store(this);devices=new DeviceActions(this);devices.restore(b);composer=new Composer(this);home();reload();
         if(b!=null&&b.containsKey("chat"))try{detail(new JSONObject(b.getString("chat")),false);}catch(Exception ignored){}
         if(b!=null&&b.getBoolean("terminalVisible")&&terminal.hasSession())terminal.open();
+    }
+    boolean drivePending;
+    protected void onNewIntent(Intent i){
+        super.onNewIntent(i);
+        if(DriveNotice.accepts(this,i)){drivePending=true;openDrive();}
+    }
+    void openDrive(){
+        if(!drivePending||!foreground||ui==null||!ui.ready)return;
+        drivePending=false;
+        if(ui.full||devices.remote()){toast("请先结束当前操作，再打开外接文件");return;}
+        try{ui.shelf.hardware("external");}catch(Exception e){toast("外接文件暂时不可用");}
     }
     public Object onRetainNonConfigurationInstance(){return terminal.session;}
     public void onTrimMemory(int level){
@@ -242,6 +254,7 @@ public class Main extends Activity {
         state=link.live==null?"":link.live.via+" · 实时在线";
         getSystemService(NotificationManager.class).cancel(SyncService.EVENT);
         if(mode.equals("connect"))connect();else displayState();
+        openDrive();
         link.prompt(this);
         reload();
     }
@@ -299,6 +312,10 @@ public class Main extends Activity {
         if(code==46&&composer.here()){
             if(results.length>0&&results[0]==0)composer.camera();
             else {devices.fail("未授权拍照");toast("未授权相机，仍可从相册选择");}
+        }
+        if(code==DriveNotice.REQUEST){
+            if(results.length>0&&results[0]==0)DriveNotice.enable(this);
+            else toast("未允许通知，仍可从应用打开外接文件");
         }
         if(code==48)devices.storagePermission(devices.hasStorage());
         if((code==49||code==50)&&"connect".equals(mode))connect();
@@ -371,10 +388,11 @@ public class Main extends Activity {
     void moreTools(){
         ArrayList<String> keys=new ArrayList<>(Arrays.asList("connect","work","stat","web"));
         ArrayList<String> labels=new ArrayList<>(Arrays.asList("连接与权限","工作区与文件收发","设备检查","浏览器"));
+        keys.add("drive");labels.add("外接存储通知");
         if(PhoneRuntime.full(this)){keys.add("term");labels.add("本机终端");}
         if(composer.here()){keys.add("mic");labels.add("语音输入");}
         new AlertDialog.Builder(this).setTitle("更多").setItems(labels.toArray(new String[0]),(d,i)->{
-            if(i==0)connect();else composer.runTile(keys.get(i));
+            if(i==0)connect();else if("drive".equals(keys.get(i)))DriveNotice.configure(this);else composer.runTile(keys.get(i));
         }).show();
     }
     void createTool(){

@@ -245,7 +245,7 @@ final class WebUi {
             fallback.setVisibility(View.GONE);view.setVisibility(View.VISIBLE);
             if(chat==null)home();
             else {if(rows!=null){fallback.setAdapter(null);page(rows.length(),true);}live(true);}
-            return;
+            a.openDrive();return;
         }
         if(!ready)return;
         int i=msg.optInt("i",-1);
@@ -303,8 +303,11 @@ final class WebUi {
             }
             if("start".equals(op)&&"a".equals(m.optString("role"))){
                 WebPolicy.Preview demo=new WebPolicy.Preview(text);
-                if(!demo.html.isEmpty()&&!demo.python.isEmpty())
-                    requestRun(i,demo,()->send("start","i",i,"html",demo.html,"session",session));
+                if(!demo.html.isEmpty())
+                    requestRun(i,demo,()->{
+                        hardware.title="本次对话中的临时应用";
+                        send("start","i",i,"html",demo.html,"session",session);
+                    });
             }
         }
     }
