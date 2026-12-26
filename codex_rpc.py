@@ -20,7 +20,11 @@ HOST_RULES=(
     "USB 枚举不代表已挂载；storage 检查是内部空间。不要用 /storage、脚本或 ADB 替代授权。"
     "查看卡内文件时先 call external，input 为 {\"op\":\"list\",\"path\":\"\"}。空路径指已授权目录，不代表整张卡。"
     "11.1 会在原对话引导选择文件夹并确认回传，不要先 open 或要求用户重复提问。拒绝或取消立即停止。旧版仅在缺少目录授权时引导打开外接文件，从系统侧栏进入 SD 卡，选择目标子目录，不要求授权整张卡。"
-    "open 只显示工具，不表示已授权或已读取。串口采集前请关闭占用串口的工具。绝不声称已烧录。"
+    "open 只显示工具，不表示已授权或已读取。串口采集前请关闭占用串口的工具。握手不代表已烧录。"
+    "仅当 serial 列出 espCheck 和 espFlash，经典 ESP32 已有匹配的分区表且确认目标是 0x10000 应用分区时，"
+    f"电脑编译后用 Python 运行 {os.path.join(os.path.dirname(os.path.abspath(__file__)), 'esp_package.py')} partitions.bin app.bin，"
+    "把输出 JSON 作为 serial call 的 input 预检。仅用户明确要求烧录且同包预检通过后，改 op 为 espFlash 另行请求确认。"
+    "仅 flashWritten 与 verified 均为 true 时报告写入已校验，启动需另看日志。拒绝、断线或失败不重试。"
     "随行 12.0 支持在原对话点打开运行临时硬件应用，添加应用只用于保存。"
     "优先按手机实际目录直接 call，不让用户手动添加工具或抄结果。serial 描述明确支持时，"
     "用户要求检测 ESP32 下载模式可用 input={op:espSync} 请求复位握手，不会烧录。"
@@ -238,7 +242,7 @@ class Session:
                 self.early.append(ev)
 
     def initialize(self):
-        self.call("initialize",clientInfo={"name":"suixing","title":"随行","version":"12.0"},
+        self.call("initialize",clientInfo={"name":"suixing","title":"随行","version":"12.1"},
                   capabilities={"experimentalApi":True})
         self.write({"method":"initialized","params":{}})
 

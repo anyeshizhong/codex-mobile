@@ -1,0 +1,26 @@
+{
+  "libc6": [
+    "pool/main/g/glibc/libc6_2.36-9+deb12u14_arm64.deb",
+    "01f4330719fd4f65580e16ea5a0527f372fca750e8f588d26deaf09f2d3b1cf4"
+  ],
+  "bash": [
+    "pool/main/b/bash/bash_5.2.15-2+b13_arm64.deb",
+    "fdb470b5ec1773b90014138bfc1deda4505c1c23e7f5731e8b527c636ac03385"
+  ],
+  "libtinfo6": [
+    "pool/main/n/ncurses/libtinfo6_6.4-4_arm64.deb",
+    "baef0f6776f84c7eed4f1146d6e5774689567dad43216894d41da02e6608e4b3"
+  ],
+  "busybox": [
+    "pool/main/b/busybox/busybox_1.35.0-4+deb12u1+b1_arm64.deb",
+    "a745b681c0c52e4e0f028e0dab7b85078de1199c1d86c7b4c12502061c24f297"
+  ],
+  "make": [
+    "pool/main/m/make-dfsg/make_4.3-4.1_arm64.deb",
+    "7ef5f5c0e3f909c811f941598107119af0a0554641b5cc590f584cea6a55d204"
+  ],
+  "ncurses-base": [
+    "pool/main/n/ncurses/ncurses-base_6.4-4_all.deb",
+    "bfd1d89f833c09a28b062ee916495cf69649ca2bf529532476c7b69d75d24909"
+  ]
+}

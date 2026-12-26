@@ -41,7 +41,9 @@ final class LocalTerminal implements TerminalViewClient, TerminalSessionClient {
     private int fontSize=13;
     TerminalSession session;
 
-    LocalTerminal(Main owner,Object retained){
+    final boolean linux;
+    LocalTerminal(Main owner,Object retained,boolean linux){
+        this.linux=linux;
         a=owner;
         if(retained instanceof TerminalSession){
             session=(TerminalSession)retained;
@@ -51,7 +53,7 @@ final class LocalTerminal implements TerminalViewClient, TerminalSessionClient {
 
     boolean visible(){return panel!=null&&panel.isShowing();}
     boolean hasSession(){return session!=null;}
-    private boolean running(){return session!=null&&session.getPid()>0;}
+    boolean running(){return session!=null&&session.getPid()>0;}
 
     private TerminalSession createSession(){
         File home=new File(a.getFilesDir(),"shell");
@@ -60,6 +62,7 @@ final class LocalTerminal implements TerminalViewClient, TerminalSessionClient {
         boolean useWork=a.devices.hasStorage()&&(work.isDirectory()||work.mkdirs())&&work.canWrite();
         String cwd=(useWork?work:home).getAbsolutePath();
         String[] env=PhoneRuntime.terminalEnv(a,new File(cwd));
+        if(linux)return new TerminalSession(LinuxKit.launcher(a).getPath(),cwd,new String[]{"bash","--noprofile","--norc","-i"},env,2000,this);
         return new TerminalSession("/system/bin/sh",cwd,new String[]{"sh","-i"},env,2000,this);
     }
 
@@ -82,7 +85,7 @@ final class LocalTerminal implements TerminalViewClient, TerminalSessionClient {
         LinearLayout bar=a.box(true);a.pad(bar,10,9);
         bar.addView(button("‹ 收起",v->d.dismiss()));a.gap(bar,10);
         LinearLayout titles=a.box(false);
-        titles.addView(a.text("本机终端",17,Main.ink,true));
+        titles.addView(a.text(linux?"Linux 终端":"本机终端",17,Main.ink,true));
         state=a.text("",11,Main.sub,false);state.setSingleLine(true);
         titles.addView(state);a.flex(bar,titles);
         end=button("结束",v->{
@@ -116,7 +119,7 @@ final class LocalTerminal implements TerminalViewClient, TerminalSessionClient {
         command.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         command.setImeOptions(EditorInfo.IME_ACTION_GO|EditorInfo.IME_FLAG_NO_EXTRACT_UI|EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         command.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
-        command.setHint("试试 python -V");command.setTextSize(14);
+        command.setHint(linux?"试试 bash --version 或 make -v":"试试 python -V");command.setTextSize(14);
         command.setTextColor(Main.ink);command.setHintTextColor(Main.sub);
         command.setTypeface(Typeface.MONOSPACE);
         command.setBackground(a.pill(Main.white,10));a.pad(command,9,10);
@@ -175,9 +178,15 @@ final class LocalTerminal implements TerminalViewClient, TerminalSessionClient {
         d.show();
         input().requestFocus();
         // Attach only after layout so a PTY startup error can be handled here.
-        state.setText("正在准备 Python…");
+        state.setText(linux?"正在准备 Debian…":"正在准备 Python…");
         new Thread(()->{
-            try{PhoneRuntime.prepare(a);}catch(Exception e){a.runOnUiThread(()->a.toast("Python 准备失败，仍可使用 Shell"));}
+            try{
+                PhoneRuntime.prepare(a);
+                if(LinuxKit.available(a))LinuxKit.prepare(a);
+            }catch(Exception e){
+                if(linux){a.runOnUiThread(()->{if(panel==d){d.dismiss();a.toast("Linux 准备失败");}});return;}
+                a.runOnUiThread(()->a.toast("扩展环境准备失败，仍可使用 Android Shell"));
+            }
             a.runOnUiThread(()->{
                 if(panel!=d||screen!=view)return;
                 connect();
@@ -200,9 +209,9 @@ final class LocalTerminal implements TerminalViewClient, TerminalSessionClient {
     }
 
     void renderState(){
-        if(a.terminalButton!=null)a.terminalButton.setText(running()?"更多 · 运行中":"更多");
+        if(a.terminalButton!=null)a.terminalButton.setText((a.terminal.running()||a.linux.running())?"更多 · 运行中":"更多");
         if(state==null)return;
-        state.setText(running()?(direct?"Android sh  ·  逐键输入":"Android sh  ·  整行输入"):"会话已结束");
+        state.setText(running()?(linux?"Debian 12 Bash":"Android sh")+(direct?" · 逐键输入":" · 整行输入"):"会话已结束");
         end.setText(running()?"结束":"重开");
         end.setTextColor(running()?0xffa13d23:Main.green);
     }

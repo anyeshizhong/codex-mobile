@@ -30,7 +30,16 @@ final class Exchange {
     void interrupted(Link link){
         if(owner==link&&owner!=null)end("传输中断，请先核对收发目录再重试");
     }
+    private PhoneApps firmware;
+    void fetch(PhoneApps app)throws Exception{
+        if(owner!=null||a.link==null||!a.link.active||a.link.live==null||!a.link.allowed)
+            throw new IOException("电脑未连接或正在传输文件");
+        firmware=app;
+        start("get",app.data.getString("name"),null);
+    }
     void end(String message){
+        PhoneApps waiting=firmware;firmware=null;
+        if(waiting!=null)waiting.error(message==null?"固件传输失败":message);
         owner=null;id="";
         if(message!=null&&!a.isDestroyed())a.toast(message);
     }
@@ -88,6 +97,21 @@ final class Exchange {
         if(!name.equals(packet.optString("name"))){end("文件名不符");return;}
         if("put".equals(op)){
             end(sha.equals(packet.optString("sha256"))?"电脑已保存并校验 "+name:"电脑未确认，请核对目录");
+            return;
+        }
+        if(firmware!=null){
+            PhoneApps target=firmware;firmware=null;end(null);
+            Hardware.FILE_IO.execute(()->{
+                try{
+                    String encoded=packet.getString("data");
+                    if(encoded.length()>1398104)throw new IOException();
+                    byte[] bytes=Base64.decode(encoded,Base64.NO_WRAP);
+                    if(bytes.length!=target.data.getInt("size")+EspFlash.TABLE||
+                        !digest(bytes).equals(target.data.getString("sha256")))throw new IOException();
+                    target.firmware=bytes;
+                    a.runOnUiThread(target::execute);
+                }catch(Exception e){target.error("固件包与确认信息不符，未烧录");}
+            });
             return;
         }
         final String filename=name;

@@ -52,9 +52,9 @@ class MediaHistory(unittest.TestCase):
             self.assertEqual(sync.snapshot({"chat":change["rev"]})["chats"],[])
             self.assertEqual(sync.snapshot({},pending={"mobile":"chat"})["chats"],[])
 
-    @unittest.skipUnless((sync.ROOT/"Suixing120.apk").exists(),"build first")
+    @unittest.skipUnless((sync.ROOT/"Suixing121.apk").exists(),"build first")
     def test_browser_packaging(self):
-        with ZipFile(sync.ROOT/"Suixing120.apk") as apk:
+        with ZipFile(sync.ROOT/"Suixing121.apk") as apk:
             page=apk.read("res/raw/camera.html").decode()
             self.assertIn("getUserMedia",page)
             self.assertIn("audio:false",page)

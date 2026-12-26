@@ -98,6 +98,13 @@ def app_details(args):
                     line=payload.get("text")
                     if not isinstance(line,str) or not re.fullmatch(r"[ -~]{1,128}(?:\r?\n)?",line):
                         raise ValueError("仅允许单行 ASCII 命令")
+                elif action in ("espCheck","espFlash"):
+                    allowed.update(("name","size","sha256"))
+                    digest=payload.get("sha256")
+                    if (baud!=115200 or not isinstance(digest,str) or not re.fullmatch("[0-9a-f]{64}",digest)
+                            or payload.get("name")!=f"esp32-{digest}.sxf"
+                            or type(payload.get("size")) is not int or not 64<payload["size"]<=1048576-3072):
+                        raise ValueError("使用 esp_package.py 输出的固件包参数")
                 elif action=="espSync":
                     if baud!=115200:
                         raise ValueError("ESP32 握手仅支持 115200")
@@ -320,7 +327,7 @@ def request(mid,action,timeout=150,details="",file_consent=None,run_consent=None
 def dispatch(mid,method,params,native=False,runtime=False):
     if method=="initialize":
         response={"protocolVersion":params.get("protocolVersion","2025-03-26"),"capabilities":{"tools":{}},
-                  "serverInfo":{"name":"suixing","version":"12.0"}}
+                  "serverInfo":{"name":"suixing","version":"12.1"}}
         if runtime:
             import codex_rpc
             response["instructions"]=codex_rpc.APP_CONTEXT
@@ -334,7 +341,9 @@ def dispatch(mid,method,params,native=False,runtime=False):
         if runtime and name=="phone_apps":
             try:
                 raw=app_details(params.get("arguments"))
-                body=request(mid,"phone_apps",details=raw)["text"]
+                call=json.loads(raw)
+                flash=call.get("id")=="serial" and call.get("input",{}).get("op") in ("espCheck","espFlash")
+                body=request(mid,"phone_apps",timeout=255 if flash else 150,details=raw)["text"]
                 if params["arguments"]["op"]=="call":
                     json.loads(body)
                 return {"content":[{"type":"text","text":body}]}

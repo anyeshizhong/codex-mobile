@@ -45,7 +45,7 @@ final class PhoneChecks {
                 if(!PhoneRuntime.full(a))return new Result("兼容版","Android "+Build.VERSION.RELEASE+"，兼容版不含 Python 和终端。");
                 PhoneRuntime.Output r=JobSlot.check(()->PhoneRuntime.run(a,"version",null,()->!Thread.currentThread().isInterrupted()));
                 return new Result("随行内置 "+r.text,"手机随行内置 "+r.text+"，Android "+Build.VERSION.RELEASE+
-                    "，"+Build.SUPPORTED_ABIS[0]+"，Shell /system/bin/sh，默认项目目录 "+PhoneRuntime.project(a)+"。");
+                    "，"+Build.SUPPORTED_ABIS[0]+"，Shell /system/bin/sh，"+LinuxKit.status+"，通过 sh 调用 linux -c 执行 Bash 命令，默认项目目录 "+PhoneRuntime.project(a)+"。");
             }
             case "cameras":{
                 android.hardware.camera2.CameraManager mgr=(android.hardware.camera2.CameraManager)a.getSystemService(Context.CAMERA_SERVICE);

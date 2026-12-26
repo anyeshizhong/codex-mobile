@@ -50,7 +50,9 @@ def stage(work):
     subprocess.run([clang, "--target=aarch64-linux-android26", "-fPIC", "-shared", "-Os",
                     "-Wl,-z,max-page-size=16384", "-Wl,-soname,libtermux.so",
                     work / "termux.c", "-o", lib / "libtermux.so"], check=True)
-    for program in ("python", "guard"):
+    import linux_deps
+    linux_deps.stage(work)
+    for program in ("python", "guard", "linux"):
         subprocess.run([clang, "--target=aarch64-linux-android26", "-fPIE", "-pie", "-Os", "-Wall",
                         "-Werror", "-Wl,-rpath,$ORIGIN", "-Wl,-z,max-page-size=16384",
                         f"native/{program}.c", "-o", lib / f"libsx{program}.so"]

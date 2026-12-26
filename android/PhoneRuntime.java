@@ -61,6 +61,7 @@ final class PhoneRuntime {
         Map<String,String> e=new LinkedHashMap<>();
         e.put("HOME",home(c).getPath());e.put("PWD",cwd.getPath());e.put("TMPDIR",c.getCacheDir().getPath());
         e.put("PATH",prefix(c)+"/bin:/system/bin:/system/xbin");
+        e.put("SX_LINUX",LinuxKit.root(c).getPath());
         e.put("SHELL","/system/bin/sh");e.put("TERM","xterm-256color");
         e.put("ANDROID_ROOT","/system");e.put("ANDROID_DATA","/data");e.put("LANG","en_US.UTF-8");
         e.put("PS1","sx $ ");e.put("PYTHONHOME",prefix(c).getPath());e.put("PYTHONDONTWRITEBYTECODE","1");
@@ -86,6 +87,7 @@ final class PhoneRuntime {
         boolean version="version".equals(language);
         if(!version&&!"python".equals(language)&&!"sh".equals(language))throw new IOException("不支持的环境");
         prepare(c);
+        if("sh".equals(language)&&LinuxKit.available(c))LinuxKit.prepare(c);
         File cwd=version?prefix(c):preview?home(c):project(c);
         if(!version&&!preview){
             if(!DeviceActions.storage(c))throw new IOException("请先打开工作区允许存储访问");

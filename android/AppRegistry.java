@@ -124,7 +124,7 @@ final class AppRegistry {
         }
         apps.put(meta("外接文件","SD 卡或 U 盘，input: {op: list 或 read, path: 相对路径}，根目录用空字符串",false,1)
             .put("id","external").put("actions","open,call"));
-        apps.put(meta("串口助手","CH340，默认采集 3 秒，input: {baudRate:115200}；op=exchange 加 text 发送一行并接收；op=espSync 复位并检测 ESP32 下载握手，不烧录",false,1)
+        apps.put(meta("串口助手","CH340，默认采集 3 秒，input: {baudRate:115200}；op=exchange 加 text 发送一行并接收；op=espSync 复位并检测 ESP32 下载握手，不烧录；经典 ESP32 应用包 op=espCheck 预检或 espFlash 烧录，提供 name、size、sha256，必须单次确认",false,1)
             .put("id","serial").put("actions","open,call"));
         return apps;
     }

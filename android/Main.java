@@ -23,7 +23,7 @@ public class Main extends Activity {
     void webLive(){if(ui!=null)ui.live(false);}
     Store store;Link link; Composer composer;DeviceActions devices;
     final Exchange exchange=new Exchange(this);
-    LocalTerminal terminal;
+    LocalTerminal terminal,linux;
     TextView terminalButton;
     LinearLayout root;TextView status,count;EditText search;ListView list;
     List<JSONObject> all=new ArrayList<>(),filtered=new ArrayList<>();
@@ -203,10 +203,15 @@ public class Main extends Activity {
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         root=box(false);root.setBackgroundColor(bg);pad(root,16,0);setContentView(root);
         drivePending=b==null&&DriveNotice.accepts(this,getIntent());
-        terminal=new LocalTerminal(this,getLastNonConfigurationInstance());
+        Object saved=getLastNonConfigurationInstance();
+        Object[] sessions=saved instanceof Object[]?(Object[])saved:new Object[2];
+        terminal=new LocalTerminal(this,sessions[0],false);
+        linux=new LocalTerminal(this,sessions[1],true);
+        LinuxKit.start(this);
         Outbox.migrate(this);store=SyncService.store(this);devices=new DeviceActions(this);devices.restore(b);composer=new Composer(this);home();reload();
         if(b!=null&&b.containsKey("chat"))try{detail(new JSONObject(b.getString("chat")),false);}catch(Exception ignored){}
         if(b!=null&&b.getBoolean("terminalVisible")&&terminal.hasSession())terminal.open();
+        if(b!=null&&b.getBoolean("linuxVisible")&&linux.hasSession())linux.open();
     }
     boolean drivePending;
     protected void onNewIntent(Intent i){
@@ -219,7 +224,7 @@ public class Main extends Activity {
         if(ui.full||devices.remote()){toast("请先结束当前操作，再打开外接文件");return;}
         try{ui.shelf.hardware("external");}catch(Exception e){toast("外接文件暂时不可用");}
     }
-    public Object onRetainNonConfigurationInstance(){return terminal.session;}
+    public Object onRetainNonConfigurationInstance(){return new Object[]{terminal.session,linux.session};}
     public void onTrimMemory(int level){
         super.onTrimMemory(level);
         if(level>=TRIM_MEMORY_RUNNING_LOW){
@@ -234,6 +239,7 @@ public class Main extends Activity {
     protected void onDestroy(){
         if(ui!=null){ui.close();ui=null;}
         if(terminal!=null)terminal.destroy(isChangingConfigurations());
+        if(linux!=null)linux.destroy(isChangingConfigurations());
         if(link!=null&&link.screen==this)link.screen=null;
         reloadExec.shutdown();
         super.onDestroy();
@@ -267,6 +273,7 @@ public class Main extends Activity {
     TextView chatTitle;
     protected void onSaveInstanceState(Bundle out){
         out.putBoolean("terminalVisible",terminal.visible());
+        out.putBoolean("linuxVisible",linux.visible());
         devices.save(out);
         if(mode.equals("detail")&&current!=null)out.putString("chat",current.toString());
         super.onSaveInstanceState(out);
@@ -389,10 +396,11 @@ public class Main extends Activity {
         ArrayList<String> keys=new ArrayList<>(Arrays.asList("connect","work","stat","web"));
         ArrayList<String> labels=new ArrayList<>(Arrays.asList("连接与权限","工作区与文件收发","设备检查","浏览器"));
         keys.add("drive");labels.add("外接存储通知");
+        if(LinuxKit.available(this)){keys.add("linux");labels.add("Linux 终端 · Debian");}
         if(PhoneRuntime.full(this)){keys.add("term");labels.add("本机终端");}
         if(composer.here()){keys.add("mic");labels.add("语音输入");}
         new AlertDialog.Builder(this).setTitle("更多").setItems(labels.toArray(new String[0]),(d,i)->{
-            if(i==0)connect();else if("drive".equals(keys.get(i)))DriveNotice.configure(this);else composer.runTile(keys.get(i));
+            if(i==0)connect();else if("linux".equals(keys.get(i)))linux.open();else if("drive".equals(keys.get(i)))DriveNotice.configure(this);else composer.runTile(keys.get(i));
         }).show();
     }
     void createTool(){

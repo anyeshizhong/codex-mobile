@@ -18,6 +18,7 @@ final class PhoneApps {
     WebPolicy.Preview demo;
     boolean builtin,hardware;
     int deviceId,captureEpoch;
+    byte[] firmware;
     String tree="",folderHint="";
     boolean needsFolder;
     PhoneApps(DeviceActions owner,JSONObject request,String tid){
@@ -150,23 +151,37 @@ final class PhoneApps {
             }
             String question=serial?"读取 CH340 最多 3 秒、4096 字节。打开串口可能使开发板重启。":
                 ("list".equals(data.optString("op"))?"列出已授权目录的文件名和大小。":"读取已授权文件前 8 KiB 的文本。");
+            boolean write="espFlash".equals(serialOp),probe="espCheck".equals(serialOp);
+            if(write||probe){
+                try{deviceId=SerialLink.find(a).getDeviceId();}
+                catch(Exception e){error(Hardware.message(e));return;}
+                title=write?"ESP32 烧录":"ESP32 预检";
+                question="经典 ESP32 · CH340 #"+deviceId+" · 115200\n"
+                    +(write?"将擦除并重写 0x10000 处的应用，断电或切换页面可能导致无法启动。请保持前台，勿拔线。完成后回传启动日志。":"复位并核对芯片和分区表，不擦写。")
+                    +"\n从配对电脑接收 "+data.optString("name")+"\n应用 "+data.optInt("size")+" 字节，包 SHA-256\n"+data.optString("sha256");
+            }
             if("espSync".equals(serialOp))question="仅限 ESP32。将切换 DTR/RTS 复位开发板，发送 ROM 同步请求并回传握手结果。不擦写固件。完成后可能需要按 EN 恢复运行。";
             if("exchange".equals(serialOp))question="将向 CH340 发送下方 text 中的一条命令并采集 3 秒响应。可能触发设备动作或复位，请核对命令。";
             if(!serial)question+="\n所选目录："+Drives.location(tree);
-            AlertDialog.Builder dialog=new AlertDialog.Builder(a).setTitle("允许「"+title+"」回传数据？");
+            AlertDialog.Builder dialog=new AlertDialog.Builder(a).setTitle(write?"确认覆盖 ESP32 应用？":"允许「"+title+"」回传数据？");
             if(!serial)dialog.setNeutralButton("换目录",(d,w)->pickForChat());
             owner.consent=dialog
-                .setMessage(question+"\n结果会发给当前模型。\n"+data)
-                .setNegativeButton("拒绝",(d,w)->error("已拒绝读取")).setOnCancelListener(d->error("已取消读取"))
-                .setPositiveButton("espSync".equals(serialOp)?"复位并握手":"exchange".equals(serialOp)?"发送一次":"仅读取一次",(d,w)->{
+                .setMessage(question+"\n结果会发给当前模型。"+(write||probe?"":"\n"+data))
+                .setNegativeButton("拒绝",(d,w)->error("已拒绝操作")).setOnCancelListener(d->error("已取消操作"))
+                .setPositiveButton(write?"确认烧录一次":probe?"仅预检":"espSync".equals(serialOp)?"复位并握手":"exchange".equals(serialOp)?"发送一次":"仅读取一次",(d,w)->{
                     if(!here()||ui.full){error("当前请求已失效");return;}
                     if(!serial){captureEpoch=a.pauseEpoch;execute();return;}
                     try{
                         android.hardware.usb.UsbDevice device=SerialLink.find(a);
+                        if((write||probe)&&deviceId!=device.getDeviceId()){error("设备已更换");return;}
                         deviceId=device.getDeviceId();
                         ui.hardware.permission(device,ok->{
                             if(!ok){error("未授权 CH340");return;}
-                            captureEpoch=a.pauseEpoch;execute();
+                            captureEpoch=a.pauseEpoch;
+                            if(write||probe){
+                                if(!here()||ui.full){error("请求已失效");return;}
+                                try{a.exchange.fetch(this);}catch(Exception e){error(e.getMessage());}
+                            }else execute();
                         });
                     }catch(Exception e){error(Hardware.message(e));}
                 }).show();
@@ -231,6 +246,15 @@ final class PhoneApps {
             }catch(Exception e){error(e.getClass()==IOException.class?e.getMessage():"应用运行失败");}
         };
         if("open".equals(op))Composer.io.execute(job);
+        else if("espFlash".equals(serialOp)){
+            android.view.View screen=a.getWindow().getDecorView();
+            boolean previous=screen.getKeepScreenOn();
+            screen.setKeepScreenOn(true);
+            Hardware.FILE_IO.execute(()->{
+                try{job.run();}
+                finally{a.runOnUiThread(()->screen.setKeepScreenOn(previous));}
+            });
+        }
         else if(hardware)Hardware.FILE_IO.execute(job);
         else if(!JobSlot.offer(request,job))error("手机计算繁忙，请稍后重试");
     }

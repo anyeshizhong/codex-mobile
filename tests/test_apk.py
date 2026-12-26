@@ -11,12 +11,12 @@ from tools import terminal_deps as deps
 
 
 ROOT = Path(__file__).resolve().parents[1]
-APK = ROOT / "Suixing120.apk"
+APK = ROOT / "Suixing121.apk"
 
 
 class TermuxBuildTest(unittest.TestCase):
     def test_hardware_builtins(self):
-        for path in (APK, ROOT/"Suixing120-portable.apk"):
+        for path in (APK, ROOT/"Suixing121-portable.apk"):
             with self.subTest(path=path):
                 if not path.is_file():
                     self.skipTest("build first")
@@ -35,9 +35,9 @@ class TermuxBuildTest(unittest.TestCase):
                     deps.dependencies()
                 run.assert_not_called()
 
-    @unittest.skipUnless((ROOT/"Suixing120-portable.apk").is_file(), "build portable first")
+    @unittest.skipUnless((ROOT/"Suixing121-portable.apk").is_file(), "build portable first")
     def test_portable_has_no_native_dependency(self):
-        with ZipFile(ROOT/"Suixing120-portable.apk") as apk:
+        with ZipFile(ROOT/"Suixing121-portable.apk") as apk:
             self.assertFalse(any(n.startswith("lib/") for n in apk.namelist()))
             self.assertNotIn("assets/runtime.zip", apk.namelist())
             self.assertIn(b"Llocal/suixing/codex/Main;", apk.read("classes.dex"))

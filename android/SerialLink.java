@@ -68,7 +68,7 @@ final class SerialLink implements Closeable {
                 int n=port.read(data,0);
                 if(n>0)synchronized(buffer){
                     int take=Math.min(n,32768-buffer.size());
-                    buffer.write(data,0,take);
+                    buffer.write(data,0,take);buffer.notifyAll();
                     if(n>take)overflow=true;
                 }
             }
@@ -112,6 +112,13 @@ final class SerialLink implements Closeable {
             if(!(data.opt("text") instanceof String)||!data.getString("text").matches("[\\x20-\\x7e]{1,128}(?:\\r?\\n)?"))
                 throw new IOException("仅支持单行 ASCII 命令");
             count++;
+        }else if(op.equals("espFlash")||op.equals("espCheck")){
+            if(baud(data)!=115200||!(data.opt("size") instanceof Integer)||data.getInt("size")<=64
+                ||data.getInt("size")>Exchange.LIMIT-EspFlash.TABLE||!(data.opt("name") instanceof String)
+                ||!(data.opt("sha256") instanceof String)||!data.getString("sha256").matches("[0-9a-f]{64}")
+                ||!data.getString("name").equals("esp32-"+data.getString("sha256")+".sxf"))
+                throw new IOException("固件包参数无效");
+            count+=3;
         }else if(op.equals("espSync")){
             if(baud(data)!=115200)throw new IOException("握手仅支持 115200");
         }else if(!op.equals("read"))throw new IOException("串口操作无效");
@@ -144,12 +151,59 @@ final class SerialLink implements Closeable {
         }
         return new JSONObject().put("sync",false).put("received",received).put("flashWritten",false);
     }
+    void reset()throws Exception{
+        port.setDTR(false);port.setRTS(true);
+        try{Thread.sleep(120);}finally{port.setRTS(false);}
+    }
+    JSONObject flash(PhoneApps app,boolean dry)throws Exception{
+        EspFlash task=new EspFlash(new EspFlash.Wire(){
+            public void beforeErase()throws Exception{
+                check(app);
+                if(!app.here())throw new IOException("原会话已失效");
+                if(app.request.optDouble("until")*1000-System.currentTimeMillis()<140000)
+                    throw new IOException("剩余时间不足，请重新发起");
+            }
+            public void send(byte[] packet)throws Exception{
+                check(app);
+                if(closed||!failure.isEmpty())throw new IOException("串口中断");
+                port.write(packet,2000);
+            }
+            public byte[] receive()throws Exception{
+                check(app);
+                synchronized(buffer){
+                    if(buffer.size()==0&&failure.isEmpty())buffer.wait(50);
+                    return drain();
+                }
+            }
+            public void progress(int percent){
+                app.a.runOnUiThread(()->{if(app.here())app.a.toast("ESP32 写入 "+percent+"% · 请勿拔线");});
+            }
+        },app.firmware);
+        if(!dry&&app.request.optDouble("until")*1000-System.currentTimeMillis()<145000)
+            throw new IOException("剩余时间不足，未烧录，请重新发起");
+        try{
+            if(!sync(app).getBoolean("sync"))throw new IOException("无法进入下载模式");
+            check(app);
+            if(!app.here())throw new IOException("原会话已失效");
+            task.run(dry);
+            reset();
+            return new JSONObject().put("op",app.serialOp).put("chip","ESP32").put("partitionMatched",true)
+                .put("flashWritten",task.verified).put("verified",task.verified).put("address","0x10000")
+                .put("bytes",task.image.length).put("packageSha256",app.data.getString("sha256"));
+        }catch(Exception e){
+            if(!task.started)try{reset();}catch(Exception ignored){}
+            throw new IOException((task.verified?"写入已校验，复位失败":task.started?"写入可能不完整，请勿自动重试":"未烧录")+" · "+e.getMessage());
+        }
+    }
     static JSONObject capture(PhoneApps app,int deviceId,int baud)throws Exception{
         ByteArrayOutputStream data=new ByteArrayOutputStream();
         boolean truncated=false;
         String op=operation(app.data);
         check(app);
+        JSONObject receipt=null;
         try(SerialLink link=open(app.a,deviceId,baud)){
+            if("espCheck".equals(op))return link.flash(app,true);
+            if("espFlash".equals(op))receipt=link.flash(app,false);
             if("espSync".equals(op))return link.sync(app);
             if("exchange".equals(op)){
                 check(app);link.port.write(app.data.getString("text").getBytes(StandardCharsets.US_ASCII),1000);
@@ -163,8 +217,12 @@ final class SerialLink implements Closeable {
                 data.write(bytes,0,take);
                 if(data.size()==4096){truncated=true;break;}
             }
+        }catch(IOException e){
+            if(receipt!=null)return receipt.put("bootLogError","启动日志采集中断，无法判断启动结果");
+            throw e;
         }
         byte[] bytes=data.toByteArray();
+        if(receipt!=null)return receipt.put("bootLog",new String(bytes,StandardCharsets.UTF_8)).put("truncated",truncated);
         return new JSONObject().put("op",op).put("baudRate",baud).put("bytes",bytes.length).put("truncated",truncated)
             .put("text",new String(bytes,StandardCharsets.UTF_8)).put("base64",Base64.encodeToString(bytes,Base64.NO_WRAP));
     }
