@@ -306,7 +306,7 @@ def request(mid,action,timeout=150,details="",file_consent=None,run_consent=None
 def dispatch(mid,method,params,native=False,runtime=False):
     if method=="initialize":
         response={"protocolVersion":params.get("protocolVersion","2025-03-26"),"capabilities":{"tools":{}},
-                  "serverInfo":{"name":"suixing","version":"11.0"}}
+                  "serverInfo":{"name":"suixing","version":"11.1"}}
         if runtime:
             import codex_rpc
             response["instructions"]=codex_rpc.APP_CONTEXT

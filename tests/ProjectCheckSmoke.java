@@ -9,6 +9,15 @@ public class ProjectCheckSmoke {
         catch(IOException expected){}
     }
     public static void main(String[] args)throws Exception{
+        if(!Drives.state(false,false,false,false,false,false).equals("empty")
+            ||!Drives.state(false,false,true,false,false,false).equals("reader")
+            ||!Drives.state(false,true,true,false,false,false).equals("unsupported")
+            ||!Drives.state(true,false,true,false,false,false).equals("select")
+            ||!Drives.state(false,false,false,true,true,true).equals("detached")
+            ||!Drives.state(true,false,true,true,true,true).equals("select")
+            ||!Drives.state(false,false,false,true,false,false).equals("expired")
+            ||!Drives.state(true,false,true,true,true,false).equals("ready"))
+            throw new AssertionError("external storage status");
         if(ExternalFiles.parts("").length!=0||ExternalFiles.parts("日志/boot.txt").length!=2)
             throw new AssertionError("SAF relative path");
         for(String path:new String[]{"/etc","..","a/../b","a/./b","a//b","a/","a\\b","a\nb","1/2/3/4/5/6/7/8/9/a/b/c/d/e/f/g/h"}){

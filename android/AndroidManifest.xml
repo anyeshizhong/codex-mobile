@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.suixing.codex" android:versionCode="23" android:versionName="11.0">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.suixing.codex" android:versionCode="24" android:versionName="11.1">
  <uses-feature android:name="android.hardware.usb.host" android:required="false"/>
  <uses-permission android:name="android.permission.RECORD_AUDIO"/>
  <uses-permission android:name="android.permission.CAMERA"/>

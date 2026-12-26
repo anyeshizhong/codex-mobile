@@ -15,26 +15,73 @@ nav b{flex:1;margin:0 10px;font-size:14px;min-width:0;overflow-wrap:anywhere}
 i{flex:none;font-style:normal;background:#e2f4ed;color:#116450;font-size:13px;border-radius:9px;padding:8px;margin-right:12px}
 span{min-width:0;flex:1;word-break:break-all}em{display:block;font:12px/1.6 sans-serif;color:#536c69}
 pre{margin:0;background:white;border-radius:14px;padding:14px;font:14px/1.7 monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+#hint,#folder{font-size:14px;line-height:1.55;color:#e1f4ef;word-break:break-all}
+#folder{margin-top:6px;color:#ade5d1}
+#volumes{width:100%;min-height:46px;margin:8px 0;border:0;border-radius:10px;padding:8px;font-size:15px}
+#forget{padding:8px}
+#path,pre{word-break:break-all}
+[hidden]{display:none!important}
 </style>
 <main>
-<header><small>SD 卡 / U 盘　·　只读</small><h2>浏览已授权的文件夹</h2>
+<header><small>SD 卡 / U 盘　·　只读</small><h2 id="state">正在检查外接设备…</h2>
+<div id="hint"></div><select id="volumes" aria-label="要打开的设备" hidden></select>
+<div id="folder"></div>
 <button id="pick">选择文件夹</button><button id="forget">取消授权</button></header>
 <nav><button id="up">上级</button><b id="path">所选目录</b><button id="again">刷新</button></nav>
 <div id="note" role="status"></div><div id="rows"></div>
 </main>
 <script>
 const api=window.suixing.storage,$=id=>document.getElementById(id);
-let path='',file=false,busy=false;
+let path='',file=false,busy=false,queued=null,current=null;
+function describe(info){
+ current=info;
+ const drives=info.volumes||[],select=$('volumes'),previous=select.value;
+ select.textContent='';
+ drives.forEach(v=>{
+  const option=document.createElement('option');
+  option.value=v.key;option.textContent=v.label+(v.readOnly?' · 只读':'');select.appendChild(option);
+ });
+ if(previous&&drives.some(v=>v.key===previous))select.value=previous;
+ select.hidden=drives.length<2;
+ const labels={
+  empty:['等待接入','插入读卡器或 U 盘。若系统通知已能打开，点下方按钮从侧栏选择。'],
+  reader:['已识别读卡器','尚未发现挂载的存储卷。检查卡是否插好，并在系统通知中确认能打开。'],
+  unsupported:['系统无法挂载','请确认系统支持卡的格式。卡内有数据时请勿格式化。'],
+  select:['已识别外接存储','选择存放目标文件的子文件夹，授权后即可浏览。'],
+  detached:['原设备已断开','重新插入后自动尝试读取，无需先取消授权。'],
+  expired:['目录授权已失效','请重新选择目标文件夹。'],
+  ready:['正在检查目录','可随时更换目录或取消授权。']
+ };
+ const label=labels[info.state]||['无法检查设备','请通过系统选择器查找目录。'];
+ $('state').textContent=label[0];
+ $('hint').textContent=(drives.length===1?drives[0].label+' · ':'')+label[1];
+ $('folder').textContent=info.folder?'已选 · '+info.folder:'';
+ $('forget').hidden=!info.folder;
+ $('pick').textContent=info.state==='ready'?'更换文件夹':'选择文件夹';
+}
+function changed(info){
+ if(busy){queued=info;return}
+ describe(info);
+ show('',false,'changed');
+}
 async function show(target,read,op){
  if(busy)return;
  busy=true;$('note').textContent='正在读取…';$('rows').textContent='';
+ ['pick','forget','again','up'].forEach(id=>$(id).disabled=true);
  try{
-  if(op==='pick'){await api.pickDirectory();target='';read=false}
-  if(op==='forget'){
-   await api.forget();path='';file=false;$('path').textContent='所选目录';
-   $('note').textContent='已取消随行的目录授权。';return;
+  if(op==='pick')await api.pickDirectory($('volumes').value);
+  if(op==='forget')await api.forget();
+  if(op&&op!=='changed'){
+   queued=null;
+   describe(await window.suixing.watchDevices(changed));
+  }
+  if(!current||current.state!=='ready'){
+   path='';file=false;$('path').textContent='所选目录';
+   $('note').textContent=op==='forget'?'已取消随行的目录授权。':'';
+   return;
   }
   const result=read?await api.read(target):await api.list(target);
+  $('state').textContent='已授权 · 可读取';
   path=target;file=read;$('path').textContent=path||'所选目录';
   if(read){
    $('note').textContent=result.truncated?'仅显示前 8 KiB · UTF-8':'UTF-8 文本预览';
@@ -49,12 +96,18 @@ async function show(target,read,op){
    row.onclick=()=>show((path?path+'/':'')+item.name,!item.dir);$('rows').appendChild(row);
   });
  }catch(e){
-  $('note').textContent=e.message+'。在系统选择器侧栏找到外接存储，若根目录不可选，请选子文件夹。';
- }finally{busy=false;$('up').disabled=!path}
+  if(op!=='pick')$('state').textContent='暂时无法读取';
+  $('note').textContent=e.message+(op==='pick'?'。可从系统侧栏选择 SD 卡里的子文件夹。':'');
+ }finally{
+  busy=false;
+  ['pick','forget','again'].forEach(id=>$(id).disabled=false);
+  $('up').disabled=!path;
+  if(queued){const next=queued;queued=null;changed(next)}
+ }
 }
 $('pick').onclick=()=>show('',false,'pick');
 $('forget').onclick=()=>show('',false,'forget');
-$('again').onclick=()=>show(path,file);
+$('again').onclick=()=>show(path,file,'refresh');
 $('up').onclick=()=>show(path.split('/').slice(0,-1).join('/'),false);
-show('',false);
+show('',false,'init');
 </script></html>

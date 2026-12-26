@@ -34,7 +34,7 @@ final class WebUi {
     final Map<View,Integer> hidden=new IdentityHashMap<>();
     boolean full,reloadAfterClose;
     void releasePage(){
-        if(closed||a.foreground)return;
+        if(closed||a.foreground||hardware.systemPrompt())return;
         close();a.ui=null;a.released=true;
         a.generation++;
         a.list.setAdapter(null);

@@ -18,7 +18,7 @@ input[type=checkbox]{width:18px;height:18px;margin:0 6px 0 0}
 </style>
 <main>
 <section><b>CH340</b><select id="baud" aria-label="波特率"><option>9600</option><option>19200</option><option>38400</option><option>57600</option><option selected>115200</option><option>230400</option></select><button id="toggle">连接</button></section>
-<div id="note" role="status">接入 CH340 后点连接 · 8N1</div>
+<div id="note" role="status">正在检查 USB 设备…</div>
 <section><label><input id="hex" type="checkbox">HEX 收发</label><label><input id="lf" type="checkbox" checked>追加 LF</label><button id="clear">清空</button></section>
 <pre id="log"></pre>
 <small id="stats">RX 0 B　 TX 0 B</small>
@@ -28,6 +28,14 @@ input[type=checkbox]{width:18px;height:18px;margin:0 6px 0 0}
 const api=window.suixing.serial,$=id=>document.getElementById(id);
 let active=false,rx=0,tx=0,decoder=new TextDecoder();
 function status(s){$('note').textContent=s}
+function detected(info){
+ if(active||$('toggle').disabled)return;
+ status(info.count===1?'已识别 CH340 · 8N1 · 连接可能使开发板复位':info.count>1?'检测到多个 CH340，请只接入一个':'等待接入 CH340 · 1A86:7523');
+}
+$('toggle').disabled=true;
+window.suixing.watchDevices(detected).then(info=>{
+ $('toggle').disabled=false;detected(info);
+}).catch(e=>{$('toggle').disabled=false;status(e.message)});
 function count(){$('stats').textContent='RX '+rx+' B　 TX '+tx+' B'}
 function set(on){
  active=on;$('toggle').textContent=on?'断开':'连接';$('baud').disabled=on;$('send').disabled=!on;

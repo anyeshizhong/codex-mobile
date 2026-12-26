@@ -1,4 +1,4 @@
-# 随行 · Codex 11.0
+# 随行 · Codex 11.1
 
 用 Android 手机新建或继续 Windows 电脑上的 Codex 对话。电脑负责运行 Codex 和保存会话。手机支持拍照、选择图片、交换文件、查看设备状态和打开 HTML 应用。
 
@@ -8,11 +8,11 @@
 
 ## 用手机读 SD 卡和串口日志
 
-11.0 的完整版和兼容版都内置这两个工具。升级一次随行即可。以后让 Codex 做小工具时，默认生成能添加到「应用」的离线页面。缺少硬件能力时会说明限制。
+11.1 的完整版和兼容版都内置这两个工具。升级一次随行即可。以后让 Codex 做小工具时，默认生成能添加到「应用」的离线页面。缺少硬件能力时会说明限制。
 
 - **应用 → 外接文件 → 选择文件夹**。插上 OTG 读卡器，在系统侧栏选择 SD 卡里的子文件夹。随行记住只读授权，能列出文件并预览 UTF-8 文本。可随时点「取消授权」。
 - **应用 → 串口助手**。插上 CH340，选波特率，点「连接」并确认系统授权。支持文本与 HEX 收发，退出工具或切至后台会断开。打开串口可能使开发板复位。
-- **在对话里读取**。关闭工具，保持随行前台和电脑在线，从手机发送「列出外接文件目录」或「读一下 CH340 的 115200 启动日志」。每次回传都要在手机确认。
+- **在对话里读取**。关闭工具，保持随行前台和电脑在线。首次使用也可直接从手机发送「列出外接文件目录」或「读一下 CH340 的 115200 启动日志」。没有可用授权时，11.1 会在原对话引导选择文件夹。核对目录后点「仅读取一次」，也可点「换目录」。每次回传都要在手机确认。
 
 手机只有一个 USB 口时，先确认蓝牙或 Wi-Fi 可用再换插外设。本机工具可以离线使用。详见[外设使用、权限和应用接口](docs/HARDWARE.md)。
 
@@ -32,8 +32,8 @@
 
 | 安装包 | 适用设备 | 功能 |
 | --- | --- | --- |
-| `Suixing110.apk` | 大多数 64 位 ARM 手机，系统 ABI 含 `arm64-v8a` | 完整版，含本机终端、Python、Shell 和依赖 Python 的应用计算，无需另装 Termux |
-| `Suixing110-portable.apk` | 32 位 Android、x86 模拟器或完整版因架构不匹配无法安装的设备 | 兼容版，可聊天、收发文件、使用相机和纯 HTML 应用，不含本机终端、手机代码运行或单摆等 Python 计算 |
+| `Suixing111.apk` | 大多数 64 位 ARM 手机，系统 ABI 含 `arm64-v8a` | 完整版，含本机终端、Python、Shell 和依赖 Python 的应用计算，无需另装 Termux |
+| `Suixing111-portable.apk` | 32 位 Android、x86 模拟器或完整版因架构不匹配无法安装的设备 | 兼容版，可聊天、收发文件、使用相机和纯 HTML 应用，不含本机终端、手机代码运行或单摆等 Python 计算 |
 
 USB 调试授权后可用 `adb shell getprop ro.product.cpu.abilist` 查看系统支持的 ABI。相机、麦克风、蓝牙和传感器依赖设备硬件及系统授权。网页功能需要可用的 Android System WebView。
 
@@ -160,8 +160,8 @@ python -B -X utf8 tests/registry_smoke.py # 目录迁移与按需加载，使用
 python -B -X utf8 tests/conversation_web_smoke.py # 可选，使用 Edge、Playwright 和 JDK
 python -B -X utf8 tests/camera_web_smoke.py # 可选，使用 Edge、Playwright 和模拟镜头
 .\build.ps1 -CheckOnly                     # 编译、测试、签名并验签，保留现有安装包
-.\build.ps1                                # 重新生成 Suixing110.apk
-.\build.ps1 -Portable                      # 生成 Suixing110-portable.apk
+.\build.ps1                                # 重新生成 Suixing111.apk
+.\build.ps1 -Portable                      # 生成 Suixing111-portable.apk
 ```
 
 [10.0 验证记录](docs/QA-10.0.md) · [9.0 验证记录](docs/QA-9.0.md) · [8.1 验证记录](docs/QA-8.1.md) · [8.0 验证记录](docs/QA-8.0.md) · [7.0 真机验证记录](docs/QA-7.0.md) · [终端来源与许可](docs/TERMINAL.md)

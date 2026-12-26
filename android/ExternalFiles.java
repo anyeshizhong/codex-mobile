@@ -18,10 +18,6 @@ final class ExternalFiles {
     static final int PICK=711, READ=Intent.FLAG_GRANT_READ_URI_PERMISSION;
     static final String[] COL={Document.COLUMN_DOCUMENT_ID,Document.COLUMN_DISPLAY_NAME,
         Document.COLUMN_MIME_TYPE,Document.COLUMN_SIZE};
-    static Intent picker(){
-        return new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
-            .addFlags(READ|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION|Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
-    }
     static String tree(Context c){return Pair.prefs(c).getString(KEY,"");}
     static void remember(Context c,Intent data)throws Exception{
         Uri uri=data==null?null:data.getData();
@@ -29,8 +25,10 @@ final class ExternalFiles {
             throw new IOException("DENIED · 未授权目录");
         String old=tree(c);
         c.getContentResolver().takePersistableUriPermission(uri,READ);
-        if(!Pair.prefs(c).edit().putString(KEY,uri.toString()).commit())
+        if(!Pair.prefs(c).edit().putString(KEY,uri.toString()).commit()){
+            if(!old.equals(uri.toString()))release(c,uri.toString());
             throw new IOException("无法保存授权");
+        }
         if(!old.equals(uri.toString()))release(c,old);
     }
     static void release(Context c,String old){
@@ -69,9 +67,7 @@ final class ExternalFiles {
         Uri uri=Uri.parse(grant);
         ContentResolver resolver=c.getContentResolver();
         mounted(c,uri);
-        boolean allowed=false;
-        for(UriPermission p:resolver.getPersistedUriPermissions())if(p.getUri().equals(uri)&&p.isReadPermission())allowed=true;
-        if(!allowed)throw new IOException("DENIED · 授权已失效，请重新选择目录");
+        if(!Drives.persisted(c,grant))throw new IOException("DENIED · 授权已失效，请重新选择目录");
         try{
             String id=DocumentsContract.getTreeDocumentId(uri);
             String[] names=parts(path);

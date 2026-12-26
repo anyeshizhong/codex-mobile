@@ -18,7 +18,8 @@ final class PhoneApps {
     WebPolicy.Preview demo;
     boolean builtin,hardware;
     int deviceId,captureEpoch;
-    String tree="";
+    String tree="",folderHint="";
+    boolean needsFolder;
     PhoneApps(DeviceActions owner,JSONObject request,String tid){
         this.owner=owner;this.request=request;this.tid=tid;
         a=owner.a;ui=a.ui;
@@ -77,7 +78,14 @@ final class PhoneApps {
                     if(!"list".equals(action)&&!"read".equals(action))throw new IOException("只支持列目录和读取文件");
                     ExternalFiles.parts(data.optString("path"));
                     tree=ExternalFiles.tree(a);
-                    if(tree.isEmpty())throw new IOException("DENIED · 请先打开外接文件并选择目录");
+                    Drives drives=new Drives(a);
+                    String state=drives.status(a,false).getString("state");
+                    needsFolder=!"ready".equals(state);
+                    if(drives.mounted.size()==1)folderHint="已识别 "+Drives.label(a,drives.mounted.get(0));
+                    else if(drives.mounted.size()>1)folderHint="请从侧栏选择目标存储设备";
+                    else if(drives.unsupported)folderHint="系统无法挂载存储卷，请检查卡的格式";
+                    else if(drives.reader)folderHint="已识别读卡器，请确认系统已挂载存储卡";
+                    else folderHint="请插入读卡器，在系统侧栏查找 SD 卡或 USB 存储";
                 }
             }else if("meter".equals(id)){
                 if(call)throw new IOException("设备实况只支持在手机上显示");
@@ -104,6 +112,26 @@ final class PhoneApps {
             a.runOnUiThread(this::authorize);
         }catch(Exception e){error(e.getClass()==IOException.class?e.getMessage():"应用请求无效");}
     }
+    void pickForChat(){
+        if(!here()||ui.full){error("当前请求已失效");return;}
+        ui.hardware.choose("",reason->{
+            if(reason!=null){error(reason);return;}
+            tree=ExternalFiles.tree(a);
+            needsFolder=false;
+            resumeRead(60);
+        });
+    }
+    void resumeRead(int attempts){
+        if(owner.req!=request)return;
+        if(a.isDestroyed()||a.ui!=ui||!a.foreground||!tid.equals(a.opened)||ui.full){
+            error("目录已保存，对话已切换，未读取数据");return;
+        }
+        if(here()){authorize();return;}
+        if(attempts==0||request.optDouble("until")*1000<=System.currentTimeMillis()){
+            error("目录已保存，请在恢复连接后重新提问");return;
+        }
+        ui.hardware.handler.postDelayed(()->resumeRead(attempts-1),250);
+    }
     void authorize(){
         if(!here()){error("请回到发起请求的对话");return;}
         if("open".equals(op)&&(ui==null||!ui.ready||ui.full||ui.dialog!=null&&ui.dialog.isShowing())){
@@ -113,9 +141,20 @@ final class PhoneApps {
         if(hardware&&call){
             if(ui==null||ui.full||!ui.ready){error("请在原对话中关闭工具后再读取");return;}
             boolean serial="serial".equals(id);
+            if(!serial&&needsFolder){
+                owner.consent=new AlertDialog.Builder(a).setTitle("选择要查看的文件夹")
+                    .setMessage(folderHint+"\n请选择存放目标文件的子目录。随行将记住只读授权并替换之前的目录。回传前会再询问你。")
+                    .setNegativeButton("取消",(d,w)->error("已取消选择")).setOnCancelListener(d->error("已取消选择"))
+                    .setPositiveButton("选择文件夹",(d,w)->pickForChat()).show();
+                owner.consent.getButton(-1).setFilterTouchesWhenObscured(true);
+                return;
+            }
             String question=serial?"读取 CH340 最多 3 秒、4096 字节。打开串口可能使开发板重启。":
                 ("list".equals(data.optString("op"))?"列出已授权目录的文件名和大小。":"读取已授权文件前 8 KiB 的文本。");
-            owner.consent=new AlertDialog.Builder(a).setTitle("允许「"+title+"」回传数据？")
+            if(!serial)question+="\n所选目录："+Drives.location(tree);
+            AlertDialog.Builder dialog=new AlertDialog.Builder(a).setTitle("允许「"+title+"」回传数据？");
+            if(!serial)dialog.setNeutralButton("换目录",(d,w)->pickForChat());
+            owner.consent=dialog
                 .setMessage(question+"\n结果会发给当前模型。\n"+data)
                 .setNegativeButton("拒绝",(d,w)->error("已拒绝读取")).setOnCancelListener(d->error("已取消读取"))
                 .setPositiveButton("仅读取一次",(d,w)->{

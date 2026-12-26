@@ -266,7 +266,7 @@ function bootstrap(settings,backend,hardware){
   });
  };
  if(hardware){
-  let pending=null,rx=null,lost=null;
+  let pending=null,rx=null,lost=null,devices=null;
   function invoke(method,args){
    return new Promise(function(resolve,reject){
     if(pending){reject(new Error('BUSY · 请等待前一操作完成'));return}
@@ -275,8 +275,9 @@ function bootstrap(settings,backend,hardware){
     pending={id:request,resolve:resolve,reject:reject};
    });
   }
+  window.suixing.watchDevices=function(fn){devices=fn;return invoke('watch')};
   window.suixing.storage={
-   pickDirectory:function(){return invoke('pick')},forget:function(){return invoke('forget')},
+   pickDirectory:function(key){return invoke('pick',{key:key||''})},forget:function(){return invoke('forget')},
    list:function(path){return invoke('list',{path:path||''})},
    read:function(path){return invoke('read',{path:path})}
   };
@@ -295,6 +296,7 @@ function bootstrap(settings,backend,hardware){
   window.addEventListener('message',function(e){
    const msg=e.data;
    if(e.source!==parent||!msg||msg.kind!=='hardware')return;
+   if(msg.devices){if(devices)devices(msg.devices);return}
    if(msg.bytes){if(rx)rx(Uint8Array.from(atob(msg.bytes),function(c){return c.charCodeAt(0)}));return}
    if(msg.lost){if(lost)lost(msg.lost);return}
    if(!pending||pending.id!==msg.request)return;

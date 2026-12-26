@@ -22,7 +22,7 @@ if ((Get-Item -LiteralPath $out).Attributes -band [IO.FileAttributes]::ReparsePo
   throw 'Build output must be a local directory, not a link'
 }
 $work = Join-Path $out ([guid]::NewGuid().ToString('N'))
-$apk = if ($CheckOnly) { Join-Path $work 'check.apk' } elseif ($Portable) { Join-Path $PSScriptRoot 'Suixing110-portable.apk' } else { Join-Path $PSScriptRoot 'Suixing110.apk' }
+$apk = if ($CheckOnly) { Join-Path $work 'check.apk' } elseif ($Portable) { Join-Path $PSScriptRoot 'Suixing111-portable.apk' } else { Join-Path $PSScriptRoot 'Suixing111.apk' }
 New-Item -ItemType Directory -Path $work | Out-Null
 try {
   New-Item -ItemType Directory -Path "$work\classes" | Out-Null

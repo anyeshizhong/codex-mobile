@@ -298,13 +298,25 @@ fetch("https://blocked.invalid/test").catch(()=>v.textContent+=' offline')
     take("external")
     dispatch("saved",i=-5,session=41,title="外接文件",html=(RAW/"external.html").read_text("utf8"))
     ask=take("hardware")
-    assert ask["i"]==-5 and ask["method"]=="list" and ask["session"]==41
-    dispatch("hardware",request=ask["request"],session=41,error="DENIED · 未授权")
-    frame.get_by_text("DENIED", exact=False).wait_for()
+    assert ask["i"]==-5 and ask["method"]=="watch" and ask["session"]==41
+    dispatch("hardware",request=ask["request"],session=41,value={"state":"reader","volumes":[]})
+    frame.get_by_text("已识别读卡器").wait_for()
+    drives=[{"key":"CARD","label":"SD 卡"},{"key":"USB","label":"U 盘"}]
+    dispatch("hardware",session=41,devices={"state":"select","volumes":drives})
+    frame.locator("#volumes").select_option("USB")
     frame.locator("#pick").click()
     ask=take("hardware")
     assert ask["method"]=="pick"
+    dispatch("hardware",request=ask["request"],session=41,error="DENIED · 未授权目录")
+    frame.get_by_text("未授权目录",exact=False).wait_for()
+    frame.locator("#pick").click()
+    ask=take("hardware")
+    assert ask["method"]=="pick" and ask["args"]=={"key":"USB"}
     dispatch("hardware",request=ask["request"],session=41,value=True)
+    ask=take("hardware")
+    assert ask["method"]=="watch"
+    ready={"state":"ready","volumes":drives,"folder":"USB / logs"}
+    dispatch("hardware",request=ask["request"],session=41,value=ready)
     ask=take("hardware")
     dispatch("hardware",request=ask["request"],session=41,value={"items":[{"name":"boot.txt","size":4,"dir":False}]})
     frame.get_by_text("boot.txt",exact=False).click()
@@ -312,10 +324,34 @@ fetch("https://blocked.invalid/test").catch(()=>v.textContent+=' offline')
     assert ask["method"]=="read" and ask["args"]=={"path":"boot.txt"}
     dispatch("hardware",request=ask["request"],session=41,value={"text":"<b>DATA</b>"})
     frame.get_by_text("<b>DATA</b>").wait_for()
+    dispatch("hardware",session=41,devices={"state":"detached","folder":"USB / logs","volumes":[]})
+    frame.get_by_text("原设备已断开").wait_for()
+    assert frame.locator("#rows").inner_text()==""
+    dispatch("hardware",session=41,devices=ready)
+    ask=take("hardware")
+    assert ask["method"]=="list" and ask["args"]=={"path":""}
+    dispatch("hardware",request=ask["request"],session=41,value={"items":[]})
+    frame.get_by_text("已授权 · 可读取").wait_for()
+    frame.locator("#forget").click()
+    ask=take("hardware")
+    assert ask["method"]=="forget"
+    dispatch("hardware",request=ask["request"],session=41,value=True)
+    ask=take("hardware")
+    assert ask["method"]=="watch"
+    dispatch("hardware",request=ask["request"],session=41,value={"state":"select","volumes":drives})
+    frame.get_by_text("已取消随行的目录授权。").wait_for()
+    assert frame.locator("#forget").is_hidden()
+    assert frame.locator("body").evaluate("e=>e.scrollWidth<=innerWidth")
     tab.locator(".large .close").click()
     tab.locator("#serial").click()
     take("serial")
     dispatch("saved",i=-6,session=42,title="串口助手",html=(RAW/"serial.html").read_text("utf8"))
+    ask=take("hardware")
+    assert ask["method"]=="watch"
+    dispatch("hardware",request=ask["request"],session=42,value={"count":0})
+    frame.get_by_text("等待接入 CH340",exact=False).wait_for()
+    dispatch("hardware",session=42,devices={"count":1})
+    frame.get_by_text("已识别 CH340",exact=False).wait_for()
     frame.locator("#toggle").click()
     ask=take("hardware")
     assert ask["method"]=="open" and ask["args"]["baudRate"]==115200

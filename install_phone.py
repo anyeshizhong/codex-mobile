@@ -9,7 +9,7 @@ import sys
 
 import sync
 
-VERSION = 23
+VERSION = 24
 
 
 def select_apk(api, abis):
@@ -17,7 +17,7 @@ def select_apk(api, abis):
         raise ValueError("随行需要 Android 8.0 或更高版本。")
     if not abis.strip():
         raise ValueError("无法识别处理器，请重新授权 USB 调试。")
-    return "Suixing110.apk" if "arm64-v8a" in abis.split(",") else "Suixing110-portable.apk"
+    return "Suixing111.apk" if "arm64-v8a" in abis.split(",") else "Suixing111-portable.apk"
 
 
 def profile_for(serial, installed):
@@ -70,7 +70,7 @@ def main():
     profile = profile_for(serial, version)
     edition = "兼容版" if "portable" in apk else "完整版"
     action = "安装" if not version else "升级" if version < VERSION else "打开"
-    summary = f"{model}  ·  Android {release}\n{action}随行 11.0"
+    summary = f"{model}  ·  Android {release}\n{action}随行 11.1"
     if version < VERSION:
         summary += " " + edition
     if version > VERSION:

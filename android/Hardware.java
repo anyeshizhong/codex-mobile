@@ -21,7 +21,30 @@ final class Hardware {
     final Handler handler=new Handler(Looper.getMainLooper());
     String grant="",title="";
     boolean busy,picking;
-    int pickerRequest;
+    Consumer<String> pickerCallback;
+    int watchEpoch;
+    String lastDevices="";
+    final Runnable monitor=new Runnable(){
+        public void run(){
+            int ticket=ui.session,app=ui.running,epoch=watchEpoch;
+            if(ui.closed||!a.foreground||(app!=FILES&&app!=SERIAL))return;
+            FILE_IO.execute(()->{
+                JSONObject info;
+                try{info=new Drives(a).status(a,app==SERIAL);}
+                catch(Exception e){info=new JSONObject();}
+                JSONObject snapshot=info;
+                handler.post(()->{
+                    if(ui.closed||!a.foreground||ticket!=ui.session||epoch!=watchEpoch)return;
+                    if(!lastDevices.equals(snapshot.toString())){
+                        lastDevices=snapshot.toString();
+                        ui.send("hardware","session",ticket,"devices",snapshot);
+                    }
+                    handler.removeCallbacks(this);
+                    handler.postDelayed(this,2000);
+                });
+            });
+        }
+    };
     SerialLink link;
     BroadcastReceiver receiver;
     Runnable afterResume;
@@ -31,6 +54,10 @@ final class Hardware {
     void resume(){
         Runnable action=afterResume;afterResume=null;
         if(action!=null)action.run();
+        if(!lastDevices.isEmpty()){
+            handler.removeCallbacks(monitor);
+            handler.postDelayed(monitor,1000);
+        }
     }
     void whenVisible(Runnable action){
         if(a.foreground)action.run();else afterResume=action;
@@ -68,6 +95,7 @@ final class Hardware {
         if(old!=null)PORT_IO.execute(old::close);
     }
     void stop(){
+        handler.removeCallbacks(monitor);lastDevices="";pickerCallback=null;
         disconnect();unregister();afterResume=null;grant="";title="";busy=false;picking=false;
     }
     final Runnable pump=new Runnable(){
@@ -92,19 +120,23 @@ final class Hardware {
         busy=false;
         if(a.foreground)ui.send("hardware","session",ticket,"request",request,"value",result,"error",error);
     }
-    void choose(int request){
-        pickerRequest=request;picking=true;
-        try{a.startActivityForResult(ExternalFiles.picker(),ExternalFiles.PICK);}
-        catch(Exception e){picking=false;reply(ui.session,request,null,"UNSUPPORTED · 系统没有目录选择器");}
+    void choose(String key,Consumer<String> callback){
+        if(systemPrompt()||!a.foreground){callback.accept("BUSY · 请先返回随行");return;}
+        pickerCallback=callback;picking=true;
+        try{a.startActivityForResult(new Drives(a).picker(key),ExternalFiles.PICK);}
+        catch(Exception e){
+            picking=false;pickerCallback=null;
+            callback.accept(e instanceof IOException?message(e):"UNSUPPORTED · 系统无法打开目录选择器");
+        }
     }
     void picked(Intent data){
         if(!picking)return;
-        picking=false;int ticket=ui.session,request=pickerRequest;
+        picking=false;
+        Consumer<String> callback=pickerCallback;pickerCallback=null;
         whenVisible(()->{
-            try{
-                ExternalFiles.remember(a,data);grant="";
-                reply(ticket,request,true,null);
-            }catch(Exception e){reply(ticket,request,null,message(e));}
+            try{ExternalFiles.remember(a,data);grant="";}
+            catch(Exception e){callback.accept(message(e));return;}
+            callback.accept(null);
         });
     }
     void ask(String why,Runnable yes,Runnable no){
@@ -124,7 +156,23 @@ final class Hardware {
             String op=msg.getString("method");
             JSONObject args=msg.getJSONObject("args");
             if(args.toString().length()>8192)throw new IOException("参数过长");
-            if(app==FILES&&op.equals("pick")){choose(request);return;}
+            if((app==FILES||app==SERIAL)&&op.equals("watch")){
+                watchEpoch++;handler.removeCallbacks(monitor);
+                FILE_IO.execute(()->{
+                    try{
+                        JSONObject devices=new Drives(a).status(a,app==SERIAL);
+                        handler.post(()->{
+                            if(ticket!=ui.session||ui.closed)return;
+                            lastDevices=devices.toString();reply(ticket,request,devices,null);
+                            handler.removeCallbacks(monitor);handler.postDelayed(monitor,2000);
+                        });
+                    }catch(Exception e){handler.post(()->reply(ticket,request,null,message(e)));}
+                });
+                return;
+            }
+            if(app==FILES&&op.equals("pick")){
+                choose(args.optString("key"),err->reply(ticket,request,err==null,err));return;
+            }
             if(app==FILES&&op.equals("forget")){
                 ExternalFiles.forget(a);grant="";reply(ticket,request,true,null);return;
             }
@@ -141,7 +189,7 @@ final class Hardware {
                     });
                 };
                 if(app==FILES||tree.equals(grant))query.run();
-                else ask("允许读取「外接文件」已选目录及其子目录的名称和文本？请仅授权可信应用。",query,denied);
+                else ask("允许读取以下目录及其子目录的名称和文本？请仅授权可信应用。\n"+Drives.location(tree),query,denied);
                 return;
             }
             if(app==FILES)throw new IOException("仅支持只读文件操作");

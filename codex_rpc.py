@@ -19,9 +19,9 @@ HOST_RULES=(
     "读 SD 卡、U 盘或 CH340 日志先 phone_apps list，按目录用 external 或 serial 的 call。"
     "USB 枚举不代表已挂载；storage 检查是内部空间。不要用 /storage、脚本或 ADB 替代授权。"
     "查看卡内文件时先 call external，input 为 {\"op\":\"list\",\"path\":\"\"}。空路径指已授权目录，不代表整张卡。"
-    "仅在缺少目录授权时引导用户打开外接文件，点选择文件夹，从系统侧栏进入 SD 卡，选择目标子目录，不要求授权整张卡。"
+    "11.1 会在原对话引导选择文件夹并确认回传，不要先 open 或要求用户重复提问。拒绝或取消立即停止。旧版仅在缺少目录授权时引导打开外接文件，从系统侧栏进入 SD 卡，选择目标子目录，不要求授权整张卡。"
     "open 只显示工具，不表示已授权或已读取。串口采集前请关闭占用串口的工具。绝不声称已烧录。"
-    "随行 11.0 已添加并打开的应用才可请求硬件；预览不授予。"
+    "随行 11.0 起已添加并打开的应用才可请求硬件；预览不授予。"
     "window.suixing.storage.list(path) 和 read(path) 使用所选目录下相对路径，返回 {items} 或 {text}。"
     "window.suixing.serial 支持 await open({baudRate:115200}), write(string或Uint8Array), "
     "setDTR(bool), setRTS(bool), close() 和 onData(bytes=>...)，调用前检查可用性并处理拒绝。"
@@ -234,7 +234,7 @@ class Session:
                 self.early.append(ev)
 
     def initialize(self):
-        self.call("initialize",clientInfo={"name":"suixing","title":"随行","version":"11.0"},
+        self.call("initialize",clientInfo={"name":"suixing","title":"随行","version":"11.1"},
                   capabilities={"experimentalApi":True})
         self.write({"method":"initialized","params":{}})
 
