@@ -56,7 +56,8 @@ function describe(info){
  $('state').textContent=label[0];
  $('hint').textContent=(drives.length===1?drives[0].label+' · ':'')+label[1];
  $('folder').textContent=info.folder?'已选 · '+info.folder:'';
- $('forget').hidden=!info.folder;
+ $('forget').hidden=!info.folder&&!info.saved;
+ $('forget').textContent=info.saved>1?'管理授权 ('+info.saved+')':'取消授权';
  $('pick').textContent=info.state==='ready'?'更换文件夹':'选择文件夹';
 }
 function changed(info){
@@ -70,7 +71,7 @@ async function show(target,read,op){
  ['pick','forget','again','up'].forEach(id=>$(id).disabled=true);
  try{
   if(op==='pick')await api.pickDirectory($('volumes').value);
-  if(op==='forget')await api.forget();
+  if(op==='forget'&&!await api.forget())op='refresh';
   if(op&&op!=='changed'){
    queued=null;
    describe(await window.suixing.watchDevices(changed));

@@ -234,7 +234,7 @@ class Session:
                 self.early.append(ev)
 
     def initialize(self):
-        self.call("initialize",clientInfo={"name":"suixing","title":"随行","version":"11.1"},
+        self.call("initialize",clientInfo={"name":"suixing","title":"随行","version":"11.1.1"},
                   capabilities={"experimentalApi":True})
         self.write({"method":"initialized","params":{}})
 

@@ -9,6 +9,13 @@ public class ProjectCheckSmoke {
         catch(IOException expected){}
     }
     public static void main(String[] args)throws Exception{
+        java.util.Map<String,String> cards=new java.util.HashMap<>();
+        cards.put("A001","logs");cards.put("B002","reports");
+        if(!ExternalFiles.select(cards,"reports",java.util.Arrays.asList("a001")).equals("logs")
+            ||!ExternalFiles.select(cards,"logs",java.util.Arrays.asList("B002")).equals("reports")
+            ||!ExternalFiles.select(cards,"logs",java.util.Arrays.asList("A001","B002")).equals("logs")
+            ||!ExternalFiles.select(cards,"logs",java.util.Arrays.asList("C003")).isEmpty())
+            throw new AssertionError("remember folders by card, not by reader");
         if(!Drives.state(false,false,false,false,false,false).equals("empty")
             ||!Drives.state(false,false,true,false,false,false).equals("reader")
             ||!Drives.state(false,true,true,false,false,false).equals("unsupported")

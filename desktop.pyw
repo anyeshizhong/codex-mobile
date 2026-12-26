@@ -72,7 +72,7 @@ class Desktop:
         self._autostart = sync.SECRET.exists() and "--offline" not in sys.argv
         h = tk.Frame(root,bg="#103d3c",padx=22,pady=16)
         h.pack(fill="x")
-        tk.Label(h,text="随行   /   Codex   11.1",bg="#103d3c",fg="white",
+        tk.Label(h,text="随行   /   Codex   11.1.1",bg="#103d3c",fg="white",
                  font=("Microsoft YaHei UI",16,"bold")).pack(anchor="w")
         tk.Label(h,text="电脑 ⇄ "+(sync.PROFILE or "Android 手机")+"     ·     双向加密同步",bg="#103d3c",fg="#93eed0").pack(anchor="w")
         f = tk.Frame(root,bg="#f2f6f5",padx=22,pady=16)

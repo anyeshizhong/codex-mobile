@@ -70,7 +70,7 @@ final class Drives {
         String tree=ExternalFiles.tree(c);
         boolean detached=false;
         if(!tree.isEmpty())try{ExternalFiles.mounted(c,Uri.parse(tree));}catch(IOException e){detached=true;}
-        return new JSONObject().put("volumes",volumes).put("folder",location(tree))
+        return new JSONObject().put("saved",ExternalFiles.bookmarks(c).size()).put("volumes",volumes).put("folder",location(tree))
             .put("state",state(!mounted.isEmpty(),unsupported,reader,!tree.isEmpty(),persisted(c,tree),detached));
     }
     Intent picker(String key)throws IOException{

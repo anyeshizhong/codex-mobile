@@ -18,25 +18,78 @@ final class ExternalFiles {
     static final int PICK=711, READ=Intent.FLAG_GRANT_READ_URI_PERMISSION;
     static final String[] COL={Document.COLUMN_DOCUMENT_ID,Document.COLUMN_DISPLAY_NAME,
         Document.COLUMN_MIME_TYPE,Document.COLUMN_SIZE};
-    static String tree(Context c){return Pair.prefs(c).getString(KEY,"");}
+    static final String BOOKMARKS="external.volumes.v1";
+    // The reader can stay the same when the card changes. Match only a storage volume ID.
+    static String volumeId(String tree){
+        if(tree.isEmpty())return "";
+        Uri uri=Uri.parse(tree);
+        if(!Drives.PROVIDER.equals(uri.getAuthority()))return "";
+        String id=DocumentsContract.getTreeDocumentId(uri).split(":",2)[0];
+        return id.equalsIgnoreCase("primary")||id.equalsIgnoreCase("home")?"":id.toUpperCase(Locale.ROOT);
+    }
+    static Map<String,String> bookmarks(Context c){
+        SharedPreferences prefs=Pair.prefs(c);
+        Map<String,String> saved=new TreeMap<>();
+        for(String tree:prefs.getStringSet(BOOKMARKS,Collections.emptySet()))saved.put(volumeId(tree),tree);
+        String latest=prefs.getString(KEY,"");
+        if(!latest.isEmpty())saved.put(volumeId(latest),latest);
+        return saved;
+    }
+    static String select(Map<String,String> saved,String latest,List<String> ids){
+        if(ids.size()==1&&!ids.get(0).isEmpty()){
+            String match=saved.get(ids.get(0).toUpperCase(Locale.ROOT));
+            return match==null?"":match;
+        }
+        return latest;
+    }
+    static List<String> mountedIds(Context c){
+        List<String> ids=new ArrayList<>();
+        for(StorageVolume v:c.getSystemService(StorageManager.class).getStorageVolumes())
+            if(!v.isPrimary()&&v.isRemovable()&&(Environment.MEDIA_MOUNTED.equals(v.getState())
+                ||Environment.MEDIA_MOUNTED_READ_ONLY.equals(v.getState())))ids.add(Drives.key(v));
+        return ids;
+    }
+    static String tree(Context c){
+        Map<String,String> saved=bookmarks(c);
+        String latest=Pair.prefs(c).getString(KEY,"");
+        if(saved.isEmpty())return "";
+        if(!latest.isEmpty()&&!Drives.PROVIDER.equals(Uri.parse(latest).getAuthority()))return latest;
+        return select(saved,latest,mountedIds(c));
+    }
+    static boolean save(Context c,Map<String,String> saved,String latest){
+        return Pair.prefs(c).edit().putString(KEY,latest)
+            .putStringSet(BOOKMARKS,new HashSet<>(saved.values())).commit();
+    }
     static void remember(Context c,Intent data)throws Exception{
         Uri uri=data==null?null:data.getData();
         if(uri==null||!DocumentsContract.isTreeUri(uri)||(data.getFlags()&READ)==0)
             throw new IOException("DENIED · 未授权目录");
-        String old=tree(c);
+        String tree=uri.toString(),id=volumeId(tree);
+        List<String> ids=mountedIds(c);
+        if(Drives.PROVIDER.equals(uri.getAuthority())&&ids.size()==1&&!ids.get(0).isEmpty()
+            &&!ids.get(0).equalsIgnoreCase(id))
+            throw new IOException("请选择外接存储里的文件夹，未更改原授权");
+        Map<String,String> saved=bookmarks(c);
+        String old=saved.put(id,tree);
+        if(saved.size()>32)throw new IOException("请先清理不再使用的目录授权（最多 32 个）");
         c.getContentResolver().takePersistableUriPermission(uri,READ);
-        if(!Pair.prefs(c).edit().putString(KEY,uri.toString()).commit()){
-            if(!old.equals(uri.toString()))release(c,uri.toString());
+        if(!save(c,saved,tree)){
+            if(!tree.equals(old))release(c,tree);
             throw new IOException("无法保存授权");
         }
-        if(!old.equals(uri.toString()))release(c,old);
+        if(old!=null&&!tree.equals(old))release(c,old);
     }
     static void release(Context c,String old){
         if(!old.isEmpty())try{c.getContentResolver().releasePersistableUriPermission(Uri.parse(old),READ);}
         catch(SecurityException ignored){}
     }
-    static void forget(Context c){
-        String old=tree(c);Pair.prefs(c).edit().remove(KEY).apply();release(c,old);
+    static void forget(Context c,String old)throws IOException{
+        Map<String,String> saved=bookmarks(c);
+        if(!saved.values().remove(old))throw new IOException("授权已变化，请刷新");
+        String latest=Pair.prefs(c).getString(KEY,"");
+        if(old.equals(latest))latest="";
+        if(!save(c,saved,latest))throw new IOException("无法保存授权设置");
+        release(c,old);
     }
     static String[] parts(String path)throws IOException{
         if(path.isEmpty())return new String[0];
@@ -75,7 +128,7 @@ final class ExternalFiles {
             if(!read&&!"list".equals(op))throw new IOException("READ_ONLY · 仅允许列目录和读取");
             if(read&&names.length==0)throw new IOException("PATH · 请选择文件");
             for(int level=0;level<=names.length;level++){
-                if(!grant.equals(tree(c)))throw new IOException("DENIED · 授权已更换");
+                if(!bookmarks(c).containsValue(grant))throw new IOException("DENIED · 授权已更换");
                 if(level==names.length&&read){
                     Uri doc=DocumentsContract.buildDocumentUriUsingTree(uri,id);
                     try(InputStream in=resolver.openInputStream(doc)){

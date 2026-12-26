@@ -139,6 +139,19 @@ final class Hardware {
             callback.accept(null);
         });
     }
+    void removeFolder(int ticket,int request){
+        String[] choices=ExternalFiles.bookmarks(a).values().toArray(new String[0]);
+        if(choices.length==0){reply(ticket,request,true,null);return;}
+        String[] names=new String[choices.length];
+        for(int i=0;i<choices.length;i++)names[i]=Drives.location(choices[i]);
+        Runnable cancel=()->reply(ticket,request,false,null);
+        ui.dialog=new AlertDialog.Builder(a).setTitle("取消哪个目录的授权？")
+            .setItems(names,(d,i)->{
+                if(ui.closed||ui.session!=ticket)return;
+                try{ExternalFiles.forget(a,choices[i]);grant="";reply(ticket,request,true,null);}
+                catch(Exception e){reply(ticket,request,null,message(e));}
+            }).setNegativeButton("保留",(d,i)->cancel.run()).setOnCancelListener(d->cancel.run()).show();
+    }
     void ask(String why,Runnable yes,Runnable no){
         ui.dialog=new AlertDialog.Builder(a).setTitle("授权「"+title+"」？").setMessage(why)
             .setNegativeButton("拒绝",(d,i)->no.run()).setOnCancelListener(d->no.run())
@@ -174,7 +187,7 @@ final class Hardware {
                 choose(args.optString("key"),err->reply(ticket,request,err==null,err));return;
             }
             if(app==FILES&&op.equals("forget")){
-                ExternalFiles.forget(a);grant="";reply(ticket,request,true,null);return;
+                removeFolder(ticket,request);return;
             }
             if(app!=SERIAL&&(op.equals("list")||op.equals("read"))){
                 String tree=ExternalFiles.tree(a),path=args.getString("path");

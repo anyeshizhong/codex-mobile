@@ -9,7 +9,7 @@ import sys
 
 import sync
 
-VERSION = 24
+VERSION = 25
 
 
 def select_apk(api, abis):
@@ -70,7 +70,7 @@ def main():
     profile = profile_for(serial, version)
     edition = "兼容版" if "portable" in apk else "完整版"
     action = "安装" if not version else "升级" if version < VERSION else "打开"
-    summary = f"{model}  ·  Android {release}\n{action}随行 11.1"
+    summary = f"{model}  ·  Android {release}\n{action}随行 11.1.1"
     if version < VERSION:
         summary += " " + edition
     if version > VERSION:

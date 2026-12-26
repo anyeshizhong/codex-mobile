@@ -143,7 +143,7 @@ final class PhoneApps {
             boolean serial="serial".equals(id);
             if(!serial&&needsFolder){
                 owner.consent=new AlertDialog.Builder(a).setTitle("选择要查看的文件夹")
-                    .setMessage(folderHint+"\n请选择存放目标文件的子目录。随行将记住只读授权并替换之前的目录。回传前会再询问你。")
+                    .setMessage(folderHint+"\n请选择存放目标文件的子目录。随行按存储卷记住只读授权，同一卷只保留最近选择的目录。回传前会再询问你。")
                     .setNegativeButton("取消",(d,w)->error("已取消选择")).setOnCancelListener(d->error("已取消选择"))
                     .setPositiveButton("选择文件夹",(d,w)->pickForChat()).show();
                 owner.consent.getButton(-1).setFilterTouchesWhenObscured(true);
