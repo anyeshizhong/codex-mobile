@@ -2,9 +2,8 @@ import subprocess
 import unittest
 from unittest.mock import call, patch
 
-import sync
-import install_phone
-import live
+from pc.bridge import live, sync
+from pc.app import install_phone
 from unittest.mock import MagicMock
 from contextlib import nullcontext
 from pathlib import Path

@@ -1,4 +1,4 @@
-param([switch]$CheckOnly, [switch]$Portable)
+param([switch]$CheckOnly, [switch]$Portable, [switch]$Diagnostic)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 $jdk = 'C:\Program Files (x86)\Android\openjdk\jdk-17.0.14\bin'
@@ -22,7 +22,9 @@ if ((Get-Item -LiteralPath $out).Attributes -band [IO.FileAttributes]::ReparsePo
   throw 'Build output must be a local directory, not a link'
 }
 $work = Join-Path $out ([guid]::NewGuid().ToString('N'))
-$apk = if ($CheckOnly) { Join-Path $work 'check.apk' } elseif ($Portable) { Join-Path $PSScriptRoot 'Suixing121-portable.apk' } else { Join-Path $PSScriptRoot 'Suixing121.apk' }
+$apk = if ($CheckOnly) { Join-Path $work 'check.apk' } elseif ($Diagnostic) {
+  Join-Path $out $(if ($Portable) { 'Suixing121-esp-diag-portable.apk' } else { 'Suixing121-esp-diag.apk' })
+} elseif ($Portable) { Join-Path $PSScriptRoot 'Suixing121-portable.apk' } else { Join-Path $PSScriptRoot 'Suixing121.apk' }
 New-Item -ItemType Directory -Path $work | Out-Null
 try {
   New-Item -ItemType Directory -Path "$work\classes" | Out-Null
@@ -30,14 +32,17 @@ try {
   Invoke-BuildTool python -B -X utf8 tools\usb_deps.py $work
   if (!$Portable) { Invoke-BuildTool python -B -X utf8 tools\runtime_deps.py $work }
   Invoke-BuildTool "$bt\aapt.exe" package -f -M android\AndroidManifest.xml -S android\res -S "$work\res" -A "$work\assets" -I $android -J "$work\src" --extra-packages com.termux.view -F "$work\raw.apk"
-  $src = @((Get-ChildItem android\*.java).FullName) + (Get-ChildItem "$work\src" -Recurse -Filter *.java).FullName
+  $src = @((Get-ChildItem android -Recurse -Filter *.java).FullName) + (Get-ChildItem "$work\src" -Recurse -Filter *.java).FullName
   Invoke-BuildTool "$jdk\javac.exe" -encoding UTF-8 --release 8 -classpath $android -d "$work\classes" @src
-  Invoke-BuildTool "$jdk\javac.exe" -encoding UTF-8 --release 8 -classpath "$android;$work\classes" -d "$work\tests" tests\TerminalSmoke.java tests\ProjectCheckSmoke.java tests\WebSmoke.java tests\WorkSmoke.java tests\EspFlashSmoke.java
+  Invoke-BuildTool "$jdk\javac.exe" -encoding UTF-8 --release 8 -classpath "$android;$work\classes" -d "$work\tests" tests\TerminalSmoke.java tests\ProjectCheckSmoke.java tests\WebSmoke.java tests\WorkSmoke.java tests\EspFlashSmoke.java tests\EspProbeSmoke.java
   Invoke-BuildTool "$jdk\java.exe" -classpath "$work\tests;$work\classes;$android" local.suixing.codex.ProjectCheckSmoke
   Invoke-BuildTool "$jdk\java.exe" -classpath "$work\tests;$work\classes;$android" local.suixing.codex.TerminalSmoke
   Invoke-BuildTool "$jdk\java.exe" -classpath "$work\tests;$work\classes;$android" local.suixing.codex.WebSmoke
   Invoke-BuildTool "$jdk\java.exe" -classpath "$work\tests;$work\classes;$android" local.suixing.codex.WorkSmoke
   Invoke-BuildTool "$jdk\java.exe" -classpath "$work\tests;$work\classes;$android" local.suixing.codex.EspFlashSmoke
+  Invoke-BuildTool "$jdk\java.exe" -classpath "$work\tests;$work\classes;$android" local.suixing.codex.EspProbeSmoke
+  Invoke-BuildTool "$jdk\javac.exe" -encoding UTF-8 --release 8 -classpath "$android;$work\classes" -d "$work\usbtests" tests\stubs\android\hardware\usb\UsbDeviceConnection.java tests\ControlLinesSmoke.java
+  Invoke-BuildTool "$jdk\java.exe" -classpath "$work\usbtests;$work\classes;$android" local.suixing.codex.ControlLinesSmoke
   Invoke-BuildTool "$jdk\jar.exe" cf "$work\app.jar" -C "$work\classes" .
   Invoke-BuildTool "$jdk\java.exe" -cp "$bt\lib\d8.jar" com.android.tools.r8.D8 --min-api 26 --lib $android --output $work "$work\app.jar"
   Push-Location $work

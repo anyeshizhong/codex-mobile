@@ -11,12 +11,8 @@ import unittest
 from unittest.mock import patch
 import uuid
 
-import codex_rpc
-import exchange
-import jobs
-import live
-import phone_tools
-import sync
+from pc.codex import codex_rpc, phone_tools
+from pc.bridge import exchange, jobs, live, sync
 from tests.test_device_link import LoopbackPhone
 
 

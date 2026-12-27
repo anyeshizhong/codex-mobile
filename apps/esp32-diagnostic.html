@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ESP32 智能诊断仪</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#edf2ee;color:#142f33;font:15px/1.5 sans-serif}
+main{max-width:640px;padding:12px;margin:auto}
+header{background:#10373a;color:#ebfff7;border-radius:18px;padding:16px}
+small{color:#a2d8cb;letter-spacing:1px}
+h1{font-size:21px;margin:8px 0 14px}
+nav{display:flex;align-items:center}
+nav>*{flex:1;min-width:0}
+b{font: bold 21px monospace;display:block;color:#aff5cd}
+button,select{font:inherit;min-height:46px;border:0;border-radius:12px;background:white;color:#124344}
+select,main>button{display:block;width:100%;margin:10px 0;padding:8px}
+main>button{background:#086757;color:white;font-weight:bold}
+button:disabled{opacity:.5}
+p{margin:8px 2px;font-size:14px}
+#tip{color:#476064}
+nav button{background:transparent}
+nav button[aria-pressed=true]{background:#cce6dc;font-weight:bold}
+#log{background:#10282e;color:#d7f7ec;white-space:pre-wrap;word-break:break-all;overflow:auto;border-radius:12px;padding:12px;font:13px/1.6 monospace;height:180px;margin:8px 0}
+#msg{color:#864600}
+</style>
+<main>
+<header><small>CH340　115200 · 8N1　/　只读</small>
+<h1 id="status" role="status">等待诊断</h1>
+<nav><span>接收 B<b id="rx">0</b></span><span>发送 B<b id="tx">0</b></span><span>SYNC 帧<b id="frames">0</b></span></nav></header>
+<select id="mode" aria-label="诊断方式">
+<option value="auto">自动下载复位 + 握手识别</option>
+<option value="direct">已在 ROM · 直接握手识别</option>
+<option value="reset">正常复位 · 监听 3 秒</option>
+<option value="listen">仅监听 8 秒 · 不发命令</option>
+</select>
+<p id="tip">只接一块经典 ESP32。开串口可能触发复位，自动诊断无需按键。结束后自动断开，按 RST 可恢复运行。</p>
+<button id="go">连接并开始</button>
+<nav id="tabs"><button>文本</button><button>HEX</button><button>时序</button></nav>
+<pre id="log">等待接收</pre>
+<p id="info"></p>
+<button id="send" disabled>回传到原对话</button>
+<p id="msg" role="status">回传含诊断摘要和最多 512 字节原始数据，需再次确认。</p>
+</main>
+<script>
+(function(){
+'use strict'
+const $=id=>document.getElementById(id), port=window.suixing&&window.suixing.serial
+const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))
+const status=s=>$('status').textContent=s
+const hex=(x,n)=>x.toString(16).padStart(n,'0')
+const tabs=Array.from($('tabs').children)
+let tab=0,r,raw,live=false,stop=false,broken='',start,dirty=false
+let frame,escapeByte,bad,want=0
+function show(){
+ tabs.forEach((t,i)=>t.setAttribute('aria-pressed',String(i===tab)))
+ if(!r)return
+ $('rx').textContent=r.rx
+ $('tx').textContent=r.tx
+ $('frames').textContent=r.replies
+ const log=$('log'),a=raw.subarray(0,r.kept)
+ let text=''
+ if(tab===2)text=r.events.join('\n')
+ else if(tab===0){
+  const cut=r.replies?a.indexOf(192,r.syncOffset):-1
+  text=new TextDecoder().decode(cut<0?a:a.subarray(0,cut)).replace(/[\x00-\x08\x0b-\x1f\x7f]/g,'·')
+  if(cut>=0)text+='\nROM 回包区 '+(a.length-cut)+' B · 详见 HEX\n'+r.magic
+ }
+ else for(let i=0;i<a.length;i+=8)text+=hex(i,5)+'  '+Array.from(a.subarray(i,i+8),v=>hex(v,2)).join(' ')+'\n'
+ const follow=log.scrollHeight-log.clientHeight-log.scrollTop<30
+ log.textContent=text||'暂无数据'
+ if(follow)log.scrollTop=log.scrollHeight
+}
+tabs.forEach((t,i)=>t.onclick=()=>{tab=i;show();$('log').scrollTop=0})
+show()
+if(!port||!['open','close','write','onData','setDTR','setRTS'].every(k=>typeof port[k]==='function')){
+ status('未接入随行串口')
+ $('go').disabled=true
+ $('msg').textContent='请从随行原对话点「打开」，文件预览没有串口权限。'
+ return
+}
+const ms=()=>Math.round(performance.now()-start)
+function mark(s){r.events.push(ms()+'ms '+s+' RX '+r.rx)}
+function check(){
+ if(broken||stop)throw Error(broken||'已停止')
+}
+function slip(bytes){
+ const out=[192]
+ for(const b of bytes){
+  if(b===192||b===219)out.push(219,b===192?220:221)
+  else out.push(b)
+ }
+ out.push(192)
+ return Uint8Array.from(out)
+}
+function begin(op){want=op;frame=null;bad=escapeByte=false}
+function parse(b){
+ if(!want)return
+ if(b===192){
+  if(frame&&(frame.length||bad||escapeByte)){
+   const f=frame
+   if(bad||escapeByte||f.length!==12||f[0]!==1||f[2]!==4||f[3]!==0)r.invalid++
+   else if(f[1]===want){
+    if(f[8]||f[9]){r.invalid++;r.romError=[f[8],f[9]]}
+    else if(want===8){
+     if(!r.replies)mark('SYNC 应答')
+     r.replies++
+    }else if(!r.magic){
+     r.magic='0x'+hex(new DataView(Uint8Array.from(f).buffer).getUint32(4,true),8)
+     mark('READ_REG '+r.magic)
+    }
+   }else r.unexpected++
+  }
+  frame=[];bad=escapeByte=false
+ }else if(frame&&!bad){
+  if(escapeByte){
+   escapeByte=false
+   if(b!==220&&b!==221){bad=true;return}
+   b=b===220?192:219
+  }else if(b===219){escapeByte=true;return}
+  if(frame.length>=12)bad=true
+  else frame.push(b)
+ }
+}
+port.onData(a=>{
+ if(!live)return
+ if(!r.rx)mark('首批数据')
+ r.rx+=a.length
+ const n=Math.min(a.length,raw.length-r.kept)
+ raw.set(a.subarray(0,n),r.kept);r.kept+=n
+ for(const b of a)parse(b)
+ if(!dirty){dirty=true;setTimeout(()=>{dirty=false;show()},120)}
+})
+if(port.onDisconnect)port.onDisconnect(e=>{if(live)broken=String(e||'串口断开')})
+async function wait(t,done){
+ const end=performance.now()+t
+ while(performance.now()<end){
+  check()
+  if(done&&done())break
+  await sleep(Math.min(20,end-performance.now()))
+ }
+ check()
+}
+async function line(k,v){
+ await port[k](v)
+ mark(k.slice(3)+' '+Number(v))
+}
+async function reset(download){
+ try{
+  check();await line('setDTR',false)
+  check();await line('setRTS',true)
+  await wait(120)
+  r.bootOffset=r.rx
+  if(download)await line('setDTR',true)
+  await line('setRTS',false)
+  if(download)await wait(100)
+ }finally{
+  try{await line('setDTR',false)}finally{await line('setRTS',false)}
+ }
+ await wait(100)
+}
+async function transmit(id){
+ check()
+ const op=id?10:8
+ const data=id?[0,16,0,64]:[7,7,18,32].concat(Array(32).fill(85))
+ const packet=slip([0,op,data.length,0,0,0,0,0].concat(data))
+ mark(id?'READ_REG 0x40001000':'SYNC '+(r.tries+1))
+ await port.write(packet)
+ r.tx+=packet.length
+ if(!id)r.tries++
+}
+async function identify(){
+ r.syncOffset=r.rx
+ begin(8)
+ while(!r.replies&&r.tries<6){
+  status('同步中 · '+(r.tries+1)+'/6')
+  await transmit(false)
+  await wait(400,()=>r.replies>=8)
+ }
+ if(!r.replies)return
+ status('读取芯片魔数')
+ begin(10)
+ await transmit(true)
+ await wait(2000,()=>r.magic)
+}
+function finish(){
+ const s=new TextDecoder().decode(raw.subarray(r.bootOffset,r.kept))
+ const dl=Math.max(s.lastIndexOf('DOWNLOAD_BOOT'),s.lastIndexOf('waiting for download'))
+ const spi=Math.max(s.lastIndexOf('SPI_FAST_FLASH_BOOT'),s.lastIndexOf('SPI_FLASH_BOOT'))
+ r.boot=dl>spi?'DOWNLOAD_BOOT':spi>=0?'SPI_FLASH_BOOT':'UNKNOWN'
+ r.resets=(s.match(/\brst:0x[\da-f]+/ig)||[]).length
+ r.brownout=/brownout/i.test(s)
+ r.partial=!!(frame&&(frame.length||escapeByte||bad))
+ r.chip=r.magic==='0x00f01d83'?'ESP32':''
+ r.outcome=r.error?'操作中断':r.chip?'经典 ESP32':r.magic?'其他芯片':
+  r.replies?'已同步，未读到魔数':r.rx===r.bootOffset?'未收到数据':
+  r.resets>1?'疑似反复复位':r.invalid||r.partial?'响应格式异常':
+  r.boot==='DOWNLOAD_BOOT'?'已进下载模式':spi>=0?'从 Flash 启动':'收到未知数据'
+ status(r.outcome)
+ $('info').textContent=r.boot+' · '+r.tries+' 次同步请求 · '+r.invalid+' 异常帧 '+r.magic+
+  (r.resets>1?' · 多次复位':'')+(r.brownout?' · 检查供电':'')+(r.rx>r.kept?' · 日志截断':'')
+ $('msg').textContent=r.error||(!r.replies&&r.tries?'未同步，请对照启动日志和时序。':'回传含原始数据，请核对后确认。')
+ show()
+}
+function lock(on){
+ $('mode').disabled=on
+ $('send').disabled=on||!r||typeof window.suixing.report!=='function'
+ if(!on&&typeof window.suixing.report!=='function')$('msg').textContent='当前页面没有回传接口，请从原对话打开。'
+}
+$('go').onclick=async()=>{
+ if(live){stop=true;$('go').disabled=true;return}
+ live=true;stop=false;broken='';begin(0)
+ const mode=$('mode').value
+ r={app:'ESP32-JS-1',mode,baud:115200,rx:0,kept:0,tx:0,bootOffset:0,syncOffset:-1,
+    tries:0,replies:0,invalid:0,unexpected:0,magic:'',events:[],error:''}
+ raw=new Uint8Array(98304);start=performance.now()
+ lock(true);$('go').textContent='停止';$('info').textContent=$('msg').textContent=''
+ status('等待串口授权');show()
+ let opened=false
+ try{
+  await port.open({baudRate:115200})
+  opened=true;start=performance.now();mark('OPEN');check()
+  if(mode==='auto'||mode==='reset'){
+   status('正在复位');await reset(mode==='auto')
+  }
+  if(mode==='auto'||mode==='direct')await identify()
+  else{
+   status(mode==='listen'?'监听中 · 现在可按 RST':'采集启动日志')
+   await wait(mode==='listen'?8000:3000)
+  }
+ }catch(e){r.error=String(broken||e.message||e).slice(0,140)}
+ finally{
+  if(opened){
+   try{await port.close();mark('CLOSE')}catch(e){r.error+=' 关闭失败，请退出应用'}
+  }
+  if(broken&&!r.error)r.error=broken.slice(0,140)
+  live=false;finish();lock(false)
+  $('go').disabled=false;$('go').textContent='连接并开始'
+ }
+}
+$('send').onclick=async()=>{
+ if(!r||live)return
+ lock(true);$('go').disabled=true
+ try{
+  const result=Object.assign({},r)
+  let n=Math.min(512,r.kept)
+  do{
+   result.rawBase64=btoa(String.fromCharCode.apply(null,raw.subarray(0,n)))
+   result.truncated=n<r.rx
+   if(JSON.stringify({result}).replace(/\//g,'\\/').length<=2000)break
+   if(!n)throw Error('报告过长，未发送')
+   n=Math.max(0,n-64)
+  }while(true)
+  $('msg').textContent=await window.suixing.report(result)
+ }catch(e){$('msg').textContent=String(e.message||e)}
+ finally{lock(false);$('go').disabled=false}
+}
+})()
+</script></html>

@@ -31,7 +31,7 @@ def main():
         src=Path(d)/"Lab.java"
         src.write_text(HARNESS,encoding="utf-8")
         subprocess.run([JDK/"javac.exe","--release","8","-encoding","UTF-8","-d",d,src,
-                        ROOT/"android/CameraPage.java"],check=True)
+                        ROOT/"android/chat/CameraPage.java"],check=True)
         with subprocess.Popen([JDK/"java.exe","-cp",d,"local.suixing.codex.Lab",
                                ROOT/"android/res/raw/camera.html"],stdout=subprocess.PIPE,text=True) as lab:
             try:

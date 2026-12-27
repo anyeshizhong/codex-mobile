@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ESP32 烧录预检 · JS-4.1</title>
+<style>
+body{margin:14px auto;max-width:520px;padding:0 12px;background:#eff5f1;color:#163936;font:15px/1.55 sans-serif}
+header{background:#113b3c;color:#c7ffe4;padding:16px;border-radius:16px}
+h2{margin:4px 0;color:white;font-size:21px}
+button{width:100%;min-height:48px;margin:7px 0;background:#086859;color:white;border:0;border-radius:12px;font-weight:bold}
+button:disabled{opacity:.45}
+pre{white-space:pre-wrap;word-break:break-all;font:14px/1.6 monospace;padding:10px;background:white;border-radius:12px}
+</style>
+<header>CH340 · 115200　/　SX32Test
+<h2 id="state">只读预检 · JS-4.1</h2>
+<div>经典 ESP32 · 4 MiB · app0</div></header>
+<p>松开两键并保持前台。读取 43 份文件，核对固件、芯片、分区与原程序。只读 Flash，结束后复位。</p>
+<button id="go">开始只读预检</button>
+<pre id="log">等待读取 SX32Test</pre>
+<button id="send" disabled>回传到原对话</button>
+<div id="msg" role="status"></div>
+<script>
+(()=>{
+const $=id=>document.getElementById(id),go=$('go'),send=$('send'),log=$('log')
+const s=window.suixing,p=s&&window.suixing.serial
+const wait=t=>new Promise(f=>setTimeout(f,t)),now=()=>performance.now()
+const text=b=>new TextDecoder().decode(Uint8Array.from(b))
+const hex=n=>n.toString(16).padStart(2,'0')
+const words=(...ns)=>{const v=new DataView(new ArrayBuffer(ns.length*4));ns.forEach((n,i)=>v.setUint32(i*4,n,true));return new Uint8Array(v.buffer)}
+const u32=(b,i=0)=>new DataView(Uint8Array.from(b).buffer).getUint32(i,true)
+const sha=async b=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),hex).join('')
+const pin='5a7e9bee4224eb9700b011dca069c97e19c060e0cc2ebf3f7201aea9e5f4f717'
+let r,rx,lost,image
+function status(t){$('state').textContent=t}
+function note(t){log.textContent+=t+'\n'}
+function ok(v,m){if(!v)throw Error(m)}
+function check(){ok(!lost,lost)}
+if(!p||!s.storage||typeof s.storage.read!=='function'||!['open','close','write','setControlLines','onData','onDisconnect'].every(k=>typeof p[k]==='function')||!window.crypto||!crypto.subtle){
+ go.disabled=true;status('接口不可用');log.textContent='请在随行双线测试版原对话打开，需支持 SHA-256';return
+}
+p.onDisconnect(e=>lost=String(e||'串口断开'))
+p.onData(a=>{if(rx){if(rx.length+a.length>16384)lost='接收溢出';else rx.push(...a)}})
+async function load(){
+ const b=new Uint8Array(262816)
+ for(let i=0;i<43;i++){
+  status('读取固件 '+(i+1)+'/43')
+  const f=await s.storage.read('part'+String(i).padStart(3,'0')+'.txt')
+  ok(!f.truncated&&f.text.length===(i===42?6360:8192),'分片异常 '+i)
+  const part=Uint8Array.from(atob(f.text),c=>c.charCodeAt(0))
+  ok(part.length===(i===42?4768:6144),'分片长度错误')
+  b.set(part,i*6144)
+ }
+ r.sha=await sha(b);ok(r.sha===pin,'包 SHA-256 不匹配')
+ image=b.subarray(3072)
+ ok(image[0]===233&&image[12]===0&&image[13]===0&&image[23]===1&&u32(image.slice(32,36))===0xabcd5432,'镜像类型错误')
+ ok(await sha(image.slice(0,-32))===Array.from(image.slice(-32),hex).join(''),'镜像摘要错误')
+ note('✓ 固件包及应用 SHA-256')
+}
+async function cmd(op,body,ms=2000,sum=0){
+ check()
+ const out=[192]
+ for(const b of [...words(op*256+body.length*65536,sum),...body]){
+  if(b===192||b===219)out.push(219,b===192?220:221)
+  else out.push(b)
+ }
+ out.push(192);rx=[];r.op=op
+ await p.write(Uint8Array.from(out))
+ const end=now()+ms
+ let i=0,f=null,esc=false
+ while(now()<end){
+  check()
+  while(i<rx.length){
+   const x=rx[i++]
+   if(x===192){
+    ok(!esc,'SLIP 残帧')
+    if(f&&f.length){
+     if(f[0]===1&&f[1]===8&&op!==8){f=[];continue}
+     ok(f[0]===1&&f[1]===op&&f.length>=12&&f[2]+256*f[3]===f.length-8,'响应头错误 '+op)
+     const tail=f.slice(-4)
+     if(op===19)r.md5Log.push([u32(body),u32(body,4),f.length,tail.map(hex).join('')])
+     ok(tail[0]===0,'ROM 拒绝 '+op+' · 状态 '+tail[0]+' · 错误码 '+tail[1])
+     ok(f.length===(op===19?44:op===14?76:12),'响应长度错误 '+op)
+     return f
+    }
+    f=[]
+   }else if(f){
+    if(esc){ok(x===220||x===221,'转义错误');f.push(x===220?192:219);esc=false}
+    else if(x===219)esc=true
+    else f.push(x)
+   }
+  }
+  await wait(10)
+ }
+ if(op===8)return null
+ throw Error('ROM 超时 '+op)
+}
+const line=(dtr,rts)=>p.setControlLines({dtr,rts})
+const reg=async addr=>u32(await cmd(10,words(addr)),4)
+async function md5(addr,size){
+ const f=await cmd(19,words(addr,size,0,0),12000)
+ const digest=text(f.slice(8,40)).toLowerCase()
+ ok(/^[0-9a-f]{32}$/.test(digest),'MD5 格式错误 0x'+addr.toString(16))
+ return digest
+}
+async function capacity(){
+ const base=0x3ff42000
+ const set=(off,v)=>cmd(9,words(base+off,v,0xffffffff,0))
+ const usr=await reg(base+28),usr2=await reg(base+36),len=await reg(base+44)
+ await set(44,23);await set(28,0x90000000);await set(36,0x7000009f)
+ await set(128,0);await set(0,0x40000)
+ let n=0
+ while((await reg(base))&0x40000)ok(++n<10,'SPI 忙')
+ const id=await reg(base+128)
+ await set(28,usr);await set(36,usr2);await set(44,len)
+ r.jedec=[id&255,id>>>8&255,id>>>16&255].map(hex).join('')
+ ok(r.jedec==='5e4016','Flash ID 变化 '+r.jedec)
+ note('✓ Flash 5E4016 · 4 MiB')
+}
+async function inspect(){
+ status('免按键握手')
+ await line(false,true);await wait(120);check();rx=[]
+ await line(true,false);await wait(100);await line(false,false);await wait(420);check()
+ const b=text(rx)
+ ok((b.match(/rst:0x/g)||[]).length===1&&b.includes('boot:0x3 (DOWNLOAD_BOOT')&&b.includes('waiting for download'),'未确认下载模式')
+ for(let i=1;i<=6;i++){
+  r.tries=i
+  if(await cmd(8,[7,7,18,32,...Array(32).fill(85)],400)){r.sync=true;break}
+ }
+ ok(r.sync,'无 SYNC 应答');await wait(120)
+ r.magic='0x'+(await reg(0x40001000)).toString(16).padStart(8,'0')
+ ok(r.magic==='0x00f01d83','芯片不匹配')
+ const e=0x3ff5a000
+ r.crypt=(await reg(e))>>>20&127
+ r.secure=(await reg(e+24))>>>4&3
+ ok(!r.crypt&&!r.secure,'安全配置不符')
+ const w3=await reg(e+12),w5=await reg(e+20)
+ ok(!(w3&0x1f1)&&!(w5&0xfffff),'非默认引脚或单核')
+ ok((w3&0x8000)&&(w5&0x100000)&&((await reg(0x3ff6607c))>>>31)&&!(w5&0x3000000),'芯片修订不符')
+ r.rev='3.0';note('✓ ESP32 v3.0 · 安全位通过')
+ status('核对板上 Flash')
+ await cmd(13,words(0,0))
+ await capacity()
+ r.table=await md5(0x8000,3072)
+ ok(r.table==='a039c66cd3488176037b616b7595fe72','分区摘要不符')
+ const t=new Uint8Array(3072)
+ for(let i=0;i<t.length;i+=64){
+  status('读分区表 '+(1+i/64)+'/48')
+  t.set((await cmd(14,words(0x8000+i,64))).slice(8,72),i)
+ }
+ r.tableSHA=await sha(t)
+ ok(r.tableSHA==='148b959cbff1c38aa8e1d5c0ba9d612c54997b945e56a63f41223eef650653a1','分区表不匹配')
+ ok(t[66]===0&&t[67]===16&&u32(t,68)===65536&&u32(t,72)===0x140000&&!u32(t,92)&&Math.ceil(image.length/4096)*4096<=u32(t,72),'应用越界')
+ note('✓ app0 · 0x10000 · 1280 KiB')
+ status('核对启动选择和原程序')
+ r.ota=await md5(0xe000,8192)
+ r.loader=await md5(0x1000,18960)
+ r.old=await md5(0x10000,259568)
+ r.extent=await md5(0x10000,0x40000)
+ ok(r.ota==='e6327541e2dc394ca2c3b3280ac0f39f','OTA 数据不匹配')
+ ok(r.loader==='81da22449acfb2451d39eaa91ecd2570','引导程序不同')
+ ok(r.old==='e9cc8d8af95bede266173ba9e602190d','原程序与 A 备份不同')
+ ok(r.extent==='385181f6209d907bd23e080c6c41fc75','原应用扇区尾部有其他数据')
+ check();r.checked=true;note('✓ OTA、引导程序、原 A 镜像')
+}
+async function restore(){
+ await line(false,true);await wait(120);rx=[]
+ await line(false,false);await wait(1300);check()
+ const t=text(rx)
+ r.spi=t.includes('SPI_FAST_FLASH_BOOT')
+ r.tailA=(t.match(/A+$/)||[''])[0].length
+ note('恢复 SPI '+r.spi+' · 末尾 A × '+r.tailA)
+}
+go.onclick=async()=>{
+ go.disabled=send.disabled=true;log.textContent=$('msg').textContent=''
+ r={app:'ESP32-JS-4.1',md5Log:[],checked:false,started:false,error:''}
+ let opened=false
+ lost='';rx=[];image=null
+ try{
+  await load();status('等待 USB 授权')
+  await p.open({baudRate:115200});opened=true;await wait(400);check()
+  await inspect()
+ }catch(e){r.error=String(e.message||e).slice(0,150)}
+ finally{
+  if(opened){
+   if(!lost&&!r.started)try{await restore()}catch(e){r.error+=' 恢复失败'}
+   try{await p.close()}catch(e){r.error+=' 关闭失败'}
+  }
+  if(lost&&!r.error)r.error=lost.slice(0,96)
+  rx=null;image=null
+  r.pass=!!(r.checked&&!r.error&&r.spi&&r.tailA>=2)
+  status(r.pass?'预检通过 · 未擦写':'预检未通过')
+  if(!r.pass)note(r.error||'未确认 A 程序恢复')
+  go.disabled=false;send.disabled=typeof s.report!=='function'
+ }
+}
+send.onclick=async()=>{
+ send.disabled=go.disabled=true
+ try{$('msg').textContent=await s.report(r)}
+ catch(e){$('msg').textContent=String(e.message||e)}
+ finally{send.disabled=go.disabled=false}
+}
+})()
+</script></html>

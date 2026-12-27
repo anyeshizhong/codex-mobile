@@ -283,10 +283,18 @@ function bootstrap(settings,backend,hardware){
    read:function(path){return invoke('read',{path:path})}
   };
   window.suixing.serial={
+   diagnose:function(mode){return invoke('espProbe',{mode:mode})},
+   sendTrace:function(){return invoke('sendTrace')},
    open:function(options){return invoke('open',options)},
    close:function(){return invoke('close')},
    setDTR:function(value){return invoke('setDTR',{value:value})},
    setRTS:function(value){return invoke('setRTS',{value:value})},
+   setControlLines:function(lines){
+    if(!lines||typeof lines!=='object'||Array.isArray(lines)||Object.keys(lines).length!==2||
+       typeof lines.dtr!=='boolean'||typeof lines.rts!=='boolean')
+     return Promise.reject(new Error('请同时指定布尔值 dtr 和 rts'));
+    return invoke('setControlLines',{dtr:lines.dtr,rts:lines.rts})
+   },
    onData:function(fn){rx=fn},onDisconnect:function(fn){lost=fn},
    write:function(value){
     const bytes=typeof value==='string'?new TextEncoder().encode(value):value;

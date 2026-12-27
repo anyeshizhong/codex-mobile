@@ -88,5 +88,5 @@ if __name__ == "__main__":
         src.write_text(HARNESS,"utf8")
         ctx.write_text(CONTEXT,"utf8")
         subprocess.run([JDK/"javac.exe","--release","8","-encoding","UTF-8","-cp",JSON,"-d",folder,
-                        src,ctx,ROOT/"android/AppRegistry.java",ROOT/"android/WebPolicy.java"],check=True)
+                        src,ctx,ROOT/"android/apps/AppRegistry.java",ROOT/"android/chat/WebPolicy.java"],check=True)
         subprocess.run([JDK/"java.exe","-cp",f"{folder};{JSON}","local.suixing.codex.TestRegistry"],check=True)

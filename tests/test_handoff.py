@@ -12,11 +12,8 @@ import unittest
 from unittest.mock import patch
 import uuid
 
-import handoff
-import jobs
-import live
-import mirror
-import sync
+from pc.bridge import handoff, jobs, live, sync
+from pc.app import mirror
 from tests.test_device_link import LoopbackPhone
 
 

@@ -67,7 +67,7 @@ window.suixing({duty:50, label:"引号'和换行\\n"}).then(function(data){
         fixture = Path(d) / "reply.txt"
         fixture.write_bytes(reply.encode())
         subprocess.run([JDK/"javac.exe", "--release", "8", "-encoding", "UTF-8", "-d", d, src,
-                        ROOT/"android/WebPolicy.java"], check=True)
+                        ROOT/"android/chat/WebPolicy.java"], check=True)
         args = [JDK/"java.exe", "-Dfile.encoding=UTF-8", "-cp", d, "local.suixing.codex.Demo", fixture]
         page, backend, html = subprocess.check_output(args, encoding="utf8").split("\n", 2)
         assert (page, backend) == ("1", "0")
@@ -293,7 +293,25 @@ fetch("https://blocked.invalid/test").catch(()=>v.textContent+=' offline')
     take("edit")
     check_reply(tab, dispatch, take)
     dispatch("pause")
-    temp="<button onclick='window.suixing.report({ok:true})'>回传</button><script>window.suixing.serial.open({baudRate:115200})</script>"
+    temp="""<button onclick="window.suixing.report({ok:true})">回传</button>
+    <button id="pair">双线</button><output></output>
+    <script>
+    const serial=window.suixing.serial, out=document.querySelector("output")
+    serial.open({baudRate:115200})
+    document.querySelector('#pair').onclick=async()=>{
+      for(const x of [null,{}, {dtr:true},{dtr:1,rts:false},{dtr:false,rts:"false"},{dtr:false,rts:false,extra:0}]){
+        try{await serial.setControlLines(x);throw Error('accepted')}
+        catch(e){if(!e.message.includes('布尔值'))throw e}
+      }
+      for(const dtr of [false,true])for(const rts of [false,true]){
+        const first=serial.setControlLines({dtr,rts})
+        await serial.setDTR(false).catch(e=>{if(!e.message.includes('BUSY'))throw e})
+        await first
+      }
+      try{await serial.setControlLines({dtr:true,rts:false})}
+      catch(e){out.textContent=e.message}
+    }
+    </script>"""
     dispatch("history",reset=True,start=0,items=[dict(i=0,text="```html\n"+temp+"\n```",page=0,backend=-1)])
     tab.get_by_text("打开",exact=True).click()
     assert take("start")["i"]==0
@@ -301,6 +319,16 @@ fetch("https://blocked.invalid/test").catch(()=>v.textContent+=' offline')
     ask=take("hardware")
     assert ask["session"]==37 and ask["i"]==0 and ask["method"]=="open"
     dispatch("hardware",session=37,request=ask["request"],value=True)
+    frame.locator("#pair").click()
+    for dtr in (False,True):
+        for rts in (False,True):
+            ask=take("hardware")
+            assert ask["method"]=="setControlLines" and ask["args"]==dict(dtr=dtr,rts=rts)
+            dispatch("hardware",session=37,request=ask["request"],value=True)
+    ask=take("hardware")
+    assert ask["method"]=="setControlLines"
+    dispatch("hardware",session=37,request=ask["request"],error="USB failed")
+    frame.get_by_text("USB failed",exact=True).wait_for()
     frame.get_by_text("回传").click()
     ask=take("hardware")
     assert ask["method"]=="report" and ask["args"]=={"result":{"ok":True}}
@@ -383,6 +411,20 @@ fetch("https://blocked.invalid/test").catch(()=>v.textContent+=' offline')
     dispatch("hardware",session=42,lost="DETACHED · 设备已拔出")
     frame.get_by_text("DETACHED",exact=False).wait_for()
     assert frame.locator("#send").is_disabled()
+    frame.locator("#esp summary").click()
+    for mode in ("listen","manual","auto"):
+        frame.locator("#"+mode).click()
+        ask=take("hardware")
+        assert ask["method"]=="espProbe" and ask["args"]=={"mode":mode}
+        assert frame.locator("#toggle").is_disabled()
+        dispatch("hardware",session=42,request=ask["request"],value=dict(
+            diagnosis="DOWNLOAD_BOOT",received=25,attempts=0,syncReplies=0,
+            traceFile="esp-sample.json",preview="<b>boot</b>"))
+        frame.locator("#log").get_by_text("<b>boot</b>",exact=False).wait_for()
+    frame.locator("#trace").click()
+    ask=take("hardware")
+    assert ask["method"]=="sendTrace" and ask["args"]=={}
+    dispatch("hardware",session=42,request=ask["request"],value=True)
     assert frame.locator("body").evaluate("e=>e.scrollWidth<=innerWidth")
     dispatch("back")
     dispatch("back")

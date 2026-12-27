@@ -6,7 +6,10 @@ import tempfile
 import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
-import sync
+from pc.bridge import sync
+from tests import apk_paths
+
+APK, _ = apk_paths()
 
 class MediaHistory(unittest.TestCase):
     def test_count_only(self):
@@ -52,9 +55,9 @@ class MediaHistory(unittest.TestCase):
             self.assertEqual(sync.snapshot({"chat":change["rev"]})["chats"],[])
             self.assertEqual(sync.snapshot({},pending={"mobile":"chat"})["chats"],[])
 
-    @unittest.skipUnless((sync.ROOT/"Suixing121.apk").exists(),"build first")
+    @unittest.skipUnless(APK.is_file(),"build first")
     def test_browser_packaging(self):
-        with ZipFile(sync.ROOT/"Suixing121.apk") as apk:
+        with ZipFile(APK) as apk:
             page=apk.read("res/raw/camera.html").decode()
             self.assertIn("getUserMedia",page)
             self.assertIn("audio:false",page)

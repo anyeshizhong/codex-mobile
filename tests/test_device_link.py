@@ -13,10 +13,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import patch
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-import jobs
-import live
-import phone_tools
-import sync
+from pc.bridge import jobs, live, sync
+from pc.codex import phone_tools
 from tests.test_bridge import fake_mail
 
 

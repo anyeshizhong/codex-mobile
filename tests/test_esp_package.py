@@ -6,9 +6,9 @@ import unittest
 from unittest.mock import patch
 import uuid
 
-import esp_package
-import exchange
-import phone_tools
+from pc.esp import esp_package
+from pc.bridge import exchange
+from pc.codex import phone_tools
 
 
 class Firmware(unittest.TestCase):
@@ -32,6 +32,11 @@ class Firmware(unittest.TestCase):
             for op in ("espCheck", "espFlash"):
                 data = dict(meta, op=op)
                 self.assertEqual(validate(data)["input"], data)
+                if op=="espCheck":
+                    self.assertEqual(validate(dict(data,mode="manual"))["input"]["mode"],"manual")
+                else:
+                    with self.assertRaises(ValueError):
+                        validate(dict(data,mode="manual"))
                 for change in (dict(name="../firmware.bin"), dict(size=True), dict(size=1048576),
                                dict(sha256="0"*64), dict(address=0), dict(baudRate=9600)):
                     with self.assertRaises(ValueError):

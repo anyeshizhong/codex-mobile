@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ESP32 双线复位对照 · JS-3</title>
+<style>
+body{margin:14px auto;padding:0 12px;max-width:520px;background:#f0f5f3;color:#153838;font:15px/1.55 sans-serif}
+header,pre{background:#11383b;color:#ceffeb;padding:14px;border-radius:14px}
+h2{margin:4px 0;color:white;font-size:20px}
+button{width:100%;border:0;border-radius:12px;background:#08685a;color:white;min-height:46px;font:bold 16px sans-serif;margin:6px 0}
+button:disabled{opacity:.5}
+summary{padding:12px 2px;cursor:pointer;border-bottom:1px solid #ccdcd7}
+pre{white-space:pre-wrap;word-break:break-all;max-height:230px;overflow:auto;font:13px/1.5 monospace}
+p{margin:9px 0;overflow-wrap:anywhere}
+</style>
+<header>CH340　115200　只读 · JS-3
+<h2 id="state" role="status">ESP32 双线复位对照</h2>
+<div id="score">合并与分步各 3 轮</div></header>
+<p>只接一块经典 ESP32，全程松开 BOOT 和 RST。6 轮复位，进入下载模式才握手识别。最后正常复位，不擦写。</p>
+<button id="go">开始 6 轮对照</button>
+<section id="rows"></section>
+<p id="msg">点开各轮查看文本和 HEX。回传含摘要与原始样本，需确认。</p>
+<button id="send" disabled>回传到原对话</button>
+<script>
+(()=>{
+const $=id=>document.getElementById(id),go=$('go'),send=$('send'),msg=$('msg')
+const s=window.suixing,p=s&&window.suixing.serial,wait=t=>new Promise(f=>setTimeout(f,t))
+const now=()=>performance.now(),hex=n=>n.toString(16).padStart(2,'0')
+if(!p||!['open','close','onData','setDTR','setRTS','write'].every(k=>typeof p[k]=='function')){
+ go.disabled=true;msg.textContent='请从随行原对话点「打开」';return
+}
+if(typeof p.setControlLines!=='function'){
+ go.disabled=true;msg.textContent='此版本缺少双线接口，请检查随行测试版';return
+}
+let live=false,stop,lost,data,r,overflow
+p.onData(a=>{if(data){if(data.length+a.length>16384)overflow=true;else data.push(...a)}})
+if(p.onDisconnect)p.onDisconnect(e=>{if(live)lost=String(e||'已断开')})
+function check(){if(lost||stop||overflow)throw Error(lost||(overflow?'接收超限':'已停止'))}
+function frames(from,op){
+ let f=null,out=[],esc=false
+ for(const b of data.slice(from)){
+  if(b===192){
+   if(f&&!esc&&f.length===12&&f[0]===1&&f[1]===op&&f[2]===4&&!f[3]&&!f.slice(8).some(Boolean))
+    out.push('0x'+f.slice(4,8).reverse().map(hex).join(''))
+   f=[];esc=false
+  }else if(f){
+   if(esc){if(b===220||b===221)f.push(b===220?192:219);else f=null;esc=false}
+   else if(b===219)esc=true
+   else f.push(b)
+  }
+ }
+ return out
+}
+async function probe(a){
+ const start=data.length
+ for(let i=1;i<=6&&!a.ack;i++){
+  check();a.tries=i
+  await p.write(Uint8Array.from([192,0,8,36,0,0,0,0,0,7,7,18,32,...Array(32).fill(85),192]))
+  await wait(400);check();a.ack=frames(start,8).length
+ }
+ if(!a.ack)return
+ const pos=data.length
+ await p.write(Uint8Array.from([192,0,10,4,0,0,0,0,0,0,16,0,64,192]))
+ for(let i=0;i<20&&!a.id;i++){
+  await wait(50);check();a.id=frames(pos,10)[0]||''
+ }
+}
+function show(a){
+ a.rx=data.length
+ const row=document.createElement('details'),title=document.createElement('summary'),log=document.createElement('pre')
+ title.textContent=labels[a.mode]+' · '+a.boot+' · '+a.rx+' B '+(a.id==='0x00f01d83'?'ESP32':a.id||'')
+ log.textContent=JSON.stringify(a)+'\n'+new TextDecoder().decode(new Uint8Array(data))+'\n'+data.map(hex).join(' ')
+ row.append(title,log);$('rows').append(row)
+ $('score').textContent=['pair','split'].map(d=>{
+  const group=r.rounds.filter(x=>x.mode===d)
+  return labels[d]+'进 ROM '+group.filter(x=>x.boot==='ROM').length+'/'+group.length
+ }).join('　')
+ if(a.mode!=='restore'&&!r[a.boot]&&['SPI','ROM'].includes(a.boot))
+  r[a.boot]=btoa(String.fromCharCode(...data.slice(0,360)))
+}
+const labels={pair:'合并',split:'分步',restore:'恢复'}
+async function cycle(mode){
+ const restore=mode==='restore',a={mode,boot:'未完成'}
+ if(restore)r.restore=a;else r.rounds.push(a)
+ data=[];overflow=false
+ try{
+  await p.setDTR(false);await p.setRTS(true);await wait(120)
+  if(lost)throw Error(lost)
+  if(!restore)check()
+  data=[]
+  const t=now()
+  if(mode==='pair')await p.setControlLines({dtr:true,rts:false})
+  else{
+   if(!restore)await p.setDTR(true)
+   await p.setRTS(false)
+  }
+  if(!restore){
+   a.callMs=+(now()-t).toFixed(3)
+   await wait(100);await p.setDTR(false)
+  }
+  await wait(restore?1100:400)
+  if(lost||overflow)throw Error(lost||'接收超限')
+  const text=new TextDecoder().decode(new Uint8Array(data))
+  a.boot=(text.match(/rst:0x/g)||[]).length>1?'重复复位':
+   text.includes('boot:0x3 (DOWNLOAD_BOOT')&&text.includes('waiting for download')?'ROM':
+   text.includes('boot:0x13 (SPI_FAST_FLASH_BOOT')?'SPI':data.length?'未知':'无数据'
+  if(restore)a.tailA=(text.match(/A+$/)||[''])[0].length
+  else if(a.boot==='ROM')await probe(a)
+  else if(a.boot!=='SPI')throw Error(a.boot)
+ }finally{show(a);data=null}
+}
+go.onclick=async()=>{
+ if(live){stop=true;go.disabled=true;return}
+ live=true;lost='';overflow=false;stop=false;send.disabled=true
+ r={app:'ESP32-JS-3',rounds:[],error:''}
+ $('rows').textContent=$('score').textContent=''
+ const state=$('state')
+ state.textContent='等待授权';go.textContent='停止并恢复';msg.textContent='请保持前台，松开两键'
+ let opened=false
+ try{
+  await p.open({baudRate:115200});opened=true;await wait(450)
+  for(const d of ['pair','split','split','pair','pair','split']){
+   check();state.textContent='第 '+(r.rounds.length+1)+' / 6 轮'
+   await cycle(d)
+  }
+  check()
+ }catch(e){r.error=String(e.message||e).slice(0,90)}
+ finally{
+  if(opened){
+   go.disabled=true;state.textContent='正在恢复正常启动'
+   if(!lost)try{await cycle('restore')}catch(e){r.error+=' 恢复失败';if(!lost)try{await p.setRTS(false)}catch(_){}}
+   try{await p.close()}catch(e){r.error+=' 关闭失败'}
+  }
+  if(lost&&!r.error)r.error=lost.slice(0,90)
+  const ok=r.restore&&r.restore.boot==='SPI'&&r.restore.tailA>=2
+  state.textContent=r.error?'已中断':ok?'已恢复输出 A':'未确认程序恢复'
+  msg.textContent=(r.error||'已完成')+' · '+(ok?'已看到连续 A':'若未恢复，请松开两键重新上电')
+  live=false;go.disabled=false;go.textContent='重新测试'
+  send.disabled=typeof s.report!=='function'
+ }
+}
+send.onclick=async()=>{
+ go.disabled=send.disabled=true
+ try{
+  const result=Object.assign({},r)
+  const size=()=>JSON.stringify({result}).replace(/\//g,'\\/').length
+  if(size()>1980)delete result.SPI
+  if(size()>1980)delete result.ROM
+  if(size()>1980)throw Error('报告过长')
+  msg.textContent=await s.report(result)
+ }catch(e){msg.textContent=String(e.message||e)}
+ finally{go.disabled=send.disabled=false}
+}
+})()
+</script></html>

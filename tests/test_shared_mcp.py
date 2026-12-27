@@ -10,11 +10,8 @@ import unittest
 from unittest.mock import Mock,patch
 import uuid
 
-import codex_rpc
-import desktop_mcp
-import jobs
-import phone_tools
-import shared_thread
+from pc.codex import codex_rpc, desktop_mcp, phone_tools
+from pc.bridge import jobs, shared_thread
 
 
 class SharedMobile(unittest.TestCase):

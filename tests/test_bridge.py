@@ -8,12 +8,10 @@ import unittest
 from unittest.mock import patch
 from pathlib import Path
 import uuid
-import jobs
-import shared_thread
+from pc.bridge import jobs, shared_thread
 import sqlite3
-import sync
-import codex_rpc
-import phone_tools
+from pc.bridge import sync
+from pc.codex import codex_rpc, phone_tools
 import time
 from concurrent.futures import ThreadPoolExecutor
 import io

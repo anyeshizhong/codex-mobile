@@ -1,12 +1,14 @@
 package local.suixing.codex;
 
 import java.io.*;
+import java.nio.file.*;
 import java.util.*;
 import java.security.MessageDigest;
 import static local.suixing.codex.EspFlash.*;
 
 public class EspFlashSmoke implements EspFlash.Wire {
     byte[] bundle=new byte[TABLE+2128], flash=new byte[3072];
+    byte[] boardTable;
     Queue<Byte> replies=new ArrayDeque<>();
     int fault,blocks;
     boolean erased,ended;
@@ -54,7 +56,7 @@ public class EspFlashSmoke implements EspFlash.Wire {
             case 19:
                 boolean table=word(b,8)==0x8000;
                 expect(table?word(b,12)==TABLE:word(b,8)==ADDRESS&&word(b,12)==2128);
-                byte[] input=Arrays.copyOf(table?bundle:flash,word(b,12));
+                byte[] input=Arrays.copyOf(table?(boardTable==null?bundle:boardTable):flash,word(b,12));
                 if(fault==(table?4:5))input[0]++;
                 byte[] md=MessageDigest.getInstance("MD5").digest(input);
                 for(int i=0;i<16;i++)System.arraycopy(String.format("%02x",md[i]&255).getBytes("US-ASCII"),0,r,8+i*2,2);
@@ -81,15 +83,32 @@ public class EspFlashSmoke implements EspFlash.Wire {
             if(f==7)m.bundle[TABLE+42]++;
             if(f==8)put(m.bundle,8,1024);
             if(f==9)put(m.bundle,4,0x20000);
+            EspFlash task=null;
             try{
-                EspFlash task=new EspFlash(m,m.bundle);
+                task=new EspFlash(m,m.bundle);
                 task.run(f==10);
                 expect(f==0||f==10);
-                expect(f==10?!task.started:task.verified&&m.ended&&m.flash[2128]==-1);
+                expect(task.partitionMatched&&task.magic==0xf01d83);
+                expect(f==10?!task.started&&!task.written:task.written&&task.verified&&m.ended&&m.flash[2128]==-1);
             }catch(IOException e){expect(f>0&&f!=10);}
             expect(m.erased==(f==0||f==5||f==6));
-            if(f==6)expect(m.blocks==1);
+            if(f==5)expect(task.written&&!task.verified&&m.blocks==3);
+            if(f==6)expect(m.blocks==1&&!task.written&&!task.verified);
         }
         System.out.println("ESP32 ROM simulation: 12 scenarios passed");
+        // Optional offline replay of a mismatched package and a table read from a board.
+        if(args.length==2){
+            EspFlashSmoke m=new EspFlashSmoke();
+            m.bundle=Files.readAllBytes(Paths.get(args[0]));
+            m.boardTable=Files.readAllBytes(Paths.get(args[1]));
+            expect(m.boardTable.length==TABLE);
+            EspFlash task=new EspFlash(m,m.bundle);
+            try{task.run(true);throw new AssertionError("table mismatch not detected");}
+            catch(IOException e){
+                expect(e.getMessage().contains("分区表")&&task.stage.equals("partitionMD5"));
+                expect(!task.partitionMatched&&!task.started&&!m.erased&&m.blocks==0);
+            }
+            System.out.println("Offline table mismatch: stopped at partitionMD5, no erase or writes");
+        }
     }
 }

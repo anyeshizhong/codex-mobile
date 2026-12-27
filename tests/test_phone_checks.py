@@ -10,11 +10,8 @@ from concurrent.futures import ThreadPoolExecutor
 import unittest
 from unittest.mock import patch
 
-import codex_rpc
-import jobs
-import live
-import phone_tools
-import sync
+from pc.codex import codex_rpc, phone_tools
+from pc.bridge import jobs, live, sync
 from tests.test_bridge import fake_mail
 from tests.test_device_link import LoopbackPhone
 

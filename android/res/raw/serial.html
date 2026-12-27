@@ -15,10 +15,17 @@ input[type=checkbox]{width:18px;height:18px;margin:0 6px 0 0}
 #input{min-width:0;flex:1;margin-right:7px}
 #note{font-size:13px;margin-top:6px;color:#ffdc96;min-height:21px}
 #stats{margin:0 0 6px}
+details{margin:0 0 6px;flex-shrink:0}summary{padding:8px 0;color:#98efd2}
+details button{min-height:44px;margin:4px 4px 0 0;font-size:14px}
+details small{display:block;line-height:1.45}
 </style>
 <main>
 <section><b>CH340</b><select id="baud" aria-label="波特率"><option>9600</option><option>19200</option><option>38400</option><option>57600</option><option selected>115200</option><option>230400</option></select><button id="toggle">连接</button></section>
 <div id="note" role="status">正在检查 USB 设备…</div>
+<details id="esp"><summary>ESP32 只读诊断 · 115200</summary>
+<small>先断开串口。监听开始后按 EN。测下载模式时按住 BOOT，点按 EN，再松开 BOOT。手动握手不主动复位，自动握手切换 DTR/RTS。握手成功后读取芯片魔数。原始记录保存到 CodexWork。</small>
+<section><button id="listen">监听 8 秒</button><button id="manual">手动握手</button><button id="auto">自动握手</button><button id="trace" disabled>发记录到电脑</button></section>
+</details>
 <section><label><input id="hex" type="checkbox">HEX 收发</label><label><input id="lf" type="checkbox" checked>追加 LF</label><button id="clear">清空</button></section>
 <pre id="log"></pre>
 <small id="stats">RX 0 B　 TX 0 B</small>
@@ -39,6 +46,7 @@ window.suixing.watchDevices(detected).then(info=>{
 function count(){$('stats').textContent='RX '+rx+' B　 TX '+tx+' B'}
 function set(on){
  active=on;$('toggle').textContent=on?'断开':'连接';$('baud').disabled=on;$('send').disabled=!on;
+ for(const id of ['listen','manual','auto'])$(id).disabled=on;
  decoder=new TextDecoder();
 }
 function append(text){
@@ -75,4 +83,23 @@ $('send').onclick=async function(){
  }catch(e){status(e.message)}finally{this.disabled=!active}
 };
 $('clear').onclick=()=>{$('log').textContent='';rx=tx=0;decoder=new TextDecoder();count()};
+const reasons={NO_DATA:'未收到数据',SPI_FLASH_BOOT:'从 Flash 启动',DOWNLOAD_BOOT:'进入下载模式',ROM_SYNC:'收到同步响应',INVALID_RESPONSE:'数据格式异常',SERIAL_ERROR:'串口异常',REPEATED_RESET:'疑似反复复位',UNRECOGNIZED_TEXT:'收到其他文本'};
+for(const mode of ['listen','manual','auto'])$(mode).onclick=async function(){
+ if(active||$('toggle').disabled){status('请先断开串口或等待上次操作结束');return}
+ for(const id of ['toggle','listen','manual','auto','trace'])$(id).disabled=true;
+ status(mode==='listen'?'准备监听 · 等待「监听已开始」提示再按 EN':'正在握手并识别芯片…');
+ try{
+  const r=await api.diagnose(mode);
+  const outcome=reasons[r.diagnosis]||r.diagnosis;
+  status(r.error||outcome);
+  append('\n──── '+this.textContent+' · '+outcome+' ────\nRX '+r.received+' B · SYNC 请求 '+r.attempts+' 次 · 响应 '+r.syncReplies+' 帧\n'+
+   (r.chipMagic?r.chip+' '+r.chipMagic+'\n':'')+(r.error?r.failedAt+' · '+r.error+'\n':'')+
+   (r.traceFile||r.traceError)+'\n'+r.preview+'\n');
+  $('log').scrollTop=$('log').scrollHeight;
+  $('trace').disabled=!r.traceFile;
+ }catch(e){status(e.message)}finally{for(const id of ['toggle','listen','manual','auto'])$(id).disabled=false}
+};
+$('trace').onclick=async function(){
+ try{await api.sendTrace()}catch(e){status(e.message)}
+};
 </script></html>

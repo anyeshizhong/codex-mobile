@@ -7,9 +7,8 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
-import codex_rpc
-import jobs
-import phone_tools
+from pc.codex import codex_rpc, phone_tools
+from pc.bridge import jobs
 from tests.test_bridge import fake_mail
 
 
@@ -18,8 +17,15 @@ class AppTools(unittest.TestCase):
         def validate(**payload):
             return phone_tools.app_details(dict(op="call",id="serial",version=1,input=payload))
         self.assertIn("espSync",validate(op="espSync"))
+        self.assertIn("espBoot",validate(op="espBoot"))
+        for op in ("espSync","espIdentify"):
+            for mode in ("auto","manual"):
+                self.assertIn(mode,validate(op=op,mode=mode))
         self.assertIn("PING",validate(op="exchange",text="PING\r\n"))
         for bad in (dict(op="espSync",baudRate=9600),dict(op="exchange",text="A\nB"),
+                    dict(op="espSync",mode=None),dict(op="espIdentify",mode="other"),
+                    dict(op="espBoot",mode="auto"),dict(op="espBoot",baudRate=9600),
+                    dict(op="espIdentify",address=0),dict(op="espProbe",mode="auto"),
                     dict(op="exchange",text="X"*129),dict(op="exchange",text=""),
                     dict(op="read",text="PING"),dict(op="exchange",text="A",dtr=True),dict(op="flash")):
             with self.assertRaises(ValueError):
@@ -48,7 +54,7 @@ class AppTools(unittest.TestCase):
             phone_tools.dispatch("x","tools/call",dict(name="phone_apps",arguments={"op":"list"}))
 
     def test_app_discovery_on_mobile_and_shared_turns(self):
-        import desktop_mcp
+        from pc.codex import desktop_mcp
         for init,listing in (
             (phone_tools.dispatch(None,"initialize",{},runtime=True),
              phone_tools.dispatch(None,"tools/list",{},runtime=True)),

@@ -10,6 +10,25 @@ PACKAGE = "com/hoho/android/usbserial"
 FILES = "Ch34xSerialDriver CommonUsbSerialPort UsbSerialDriver UsbSerialPort UsbId SerialTimeoutException"
 
 
+def combined_lines(text):
+    """Extend only the staged v3.9.0 CH340 port. Keep upstream's 0xa4 encoding."""
+    edits = [
+        ("private void setControlLines() throws IOException {",
+         "public synchronized void setControlLines(boolean dtr, boolean rts) throws IOException {"),
+        ('throw new IOException("Failed to set control lines");\n            }',
+         'throw new IOException("Failed to set control lines");\n            }\n'
+         '            this.dtr = dtr;\n            this.rts = rts;'),
+        ("dtr = value;\n            setControlLines();", "setControlLines(value, rts);"),
+        ("rts = value;\n            setControlLines();", "setControlLines(dtr, value);"),
+        ("setControlLines();", "setControlLines(dtr, rts);"),  # initialize()
+    ]
+    for old, new in edits:
+        if text.count(old) != 1:
+            raise ValueError("Unexpected CH340 control lines implementation at " + COMMIT)
+        text = text.replace(old, new)
+    return text
+
+
 def stage(work):
     if not CACHE.exists():
         subprocess.run(["git","clone","--depth=1","--branch","v3.9.0",
@@ -23,6 +42,8 @@ def stage(work):
         text="\n".join(line for line in text.splitlines()
                        if not line.strip().startswith(("import androidx.annotation.IntDef;", "@IntDef(",
                                                        "import com.hoho.android.usbserial.BuildConfig;")))
+        if name == "driver/Ch34xSerialDriver":
+            text = combined_lines(text)
         target=work/"src"/path
         target.parent.mkdir(parents=True,exist_ok=True)
         target.write_text(text.replace("BuildConfig.DEBUG","false"),encoding="utf8")
